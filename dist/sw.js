@@ -1,4 +1,4 @@
-const CACHE_NAME = 'amigo-secreto-v5';
+const CACHE_NAME = 'amigo-secreto-v6';
 const APP_SHELL = [
   './',
   './index.html',

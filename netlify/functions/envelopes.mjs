@@ -14,10 +14,19 @@ const ALLOWED_ORIGINS = new Set([
   'http://localhost:8888',
 ]);
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ID_RE = /^[0-9A-Za-z]{8,16}$|^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const PIN_RE = /^\d{4}$/;
 const MAX_PARTICIPANTS = 40;
 const TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 días
+
+function shortId(length = 10) {
+  let out = '';
+  for (let i = 0; i < length; i++) {
+    out += ALPHABET[randomIndex(ALPHABET.length)];
+  }
+  return out;
+}
 
 function corsHeaders(request) {
   const origin = request.headers.get('Origin') || '';
@@ -125,7 +134,7 @@ export default async (request, context) => {
 
     const created = await Promise.all(
       names.map(async (giver, index) => {
-        const envelopeId = randomUUID();
+        const envelopeId = shortId(10);
         const receiver = assigned[index];
         // Antes de que el participante cree su PIN, se guarda con una clave efímera que se destruye al reclamar.
         const tempKey = randomBytes(32);
@@ -137,6 +146,7 @@ export default async (request, context) => {
           expiresAt,
         };
         await store.setJSON(envelopeId, record, {
+          onlyIfNew: true,
           metadata: { expiresAt },
         });
         return { index, giver, id: envelopeId };
@@ -147,7 +157,7 @@ export default async (request, context) => {
   }
 
   // Operaciones sobre un sobre específico: /api/envelopes/:id
-  if (!UUID_RE.test(id)) {
+  if (!ID_RE.test(id)) {
     return json(request, { error: 'Enlace de sobre inválido.' }, 400);
   }
 
