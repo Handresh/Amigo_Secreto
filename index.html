@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="es-CL">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Organiza y prueba un sorteo de amigo secreto.">
+<title>Amigo Secreto</title>
+<style>
+  :root { color-scheme: light; font: 100%/1.55 system-ui, sans-serif; color: #23233d; background: #f7f5ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  [hidden] { display: none !important; }
+  header { background: #2e2058; color: white; padding: clamp(2rem, 7vw, 4.5rem) 1.25rem; }
+  .wrap { width: min(66rem, 100%); margin-inline: auto; }
+  .mode { display: inline-block; margin: 0; border-radius: 2rem; padding: .3rem .85rem; background: #e8dbff; color: #382364; font-weight: 700; font-size: .875rem; }
+  h1 { font-family: Georgia, serif; font-size: clamp(2.7rem, 8vw, 5rem); line-height: 1.05; margin: .6rem 0; }
+  header p:last-child { margin: 1rem 0 0; color: #eee7ff; }
+  main.wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; padding: 1.5rem 1.25rem 3rem; align-items: start; }
+  section { background: white; border: 1px solid #e0d9f2; border-radius: 1.15rem; padding: clamp(1.1rem, 4vw, 2rem); box-shadow: 0 8px 28px #3320550b; }
+  h2 { font-size: 1.35rem; margin: 0 0 1rem; }
+  p { margin: 0 0 1rem; }
+  label { display: block; font-weight: 650; margin-bottom: .25rem; }
+  input { width: 100%; padding: .65rem .75rem; margin-bottom: .85rem; border: 1px solid #887da4; border-radius: .55rem; font: inherit; }
+  button { font: inherit; font-weight: 700; cursor: pointer; padding: .6rem .9rem; border-radius: .6rem; border: 1px solid transparent; min-height: 2.75rem; }
+  button.primary { color: white; background: #563393; }
+  button.primary:hover { background: #422474; }
+  button.secondary { color: #442971; background: #f0e9ff; }
+  button.secondary:hover { background: #e5d8ff; }
+  button.ghost { color: #442971; padding-inline: .45rem; background: transparent; text-decoration: underline; }
+  button:disabled { opacity: .55; cursor: default; }
+  :focus-visible { outline: 3px solid #8051d2; outline-offset: 3px; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+  .hint { color: #585168; font-size: .9rem; }
+  #notice { color: #563393; margin: .85rem 0 0; }
+  #notice:empty { display: none; }
+  ul { list-style: none; margin: 0 0 1rem; padding: 0; }
+  li { display: flex; align-items: center; justify-content: space-between; padding: .55rem 0; gap: .6rem; border-bottom: 1px solid #e9e2f3; }
+  li span { display: block; overflow-wrap: anywhere; }
+  .status { color: #255941; background: #ecf7ef; border-radius: .5rem; padding: .75rem; }
+  .full { width: 100%; }
+  @media (max-width: 680px) { main.wrap { grid-template-columns: 1fr; } }
+</style>
+<header>
+  <div class="wrap">
+    <p class="mode">Modo de prueba</p>
+    <h1>Amigo Secreto</h1>
+    <p>Prueba el sorteo y simula los avisos de WhatsApp. Las asignaciones quedan ocultas.</p>
+  </div>
+</header>
+<main class="wrap">
+  <section aria-labelledby="add-title">
+    <h2 id="add-title">Agregar participantes</h2>
+    <form id="participant-form">
+      <label for="name">Nombre</label>
+      <input id="name" maxlength="80" required placeholder="Por ejemplo, Camila">
+      <label for="phone">Número de WhatsApp</label>
+      <input id="phone" type="tel" maxlength="35" required placeholder="+56 9 1234 5678" aria-describedby="phone-hint">
+      <p class="hint" id="phone-hint">Incluye el código de país.</p>
+      <div class="actions">
+        <button class="primary" type="submit">Agregar</button>
+        <button class="secondary" type="button" id="contacts" hidden>Elegir de mis contactos</button>
+        <button class="ghost" type="button" id="examples">Cargar ejemplo</button>
+      </div>
+    </form>
+    <p id="contact-hint" class="hint" hidden>En este navegador puedes agregar los participantes manualmente.</p>
+    <div id="notice" role="status"></div>
+  </section>
+  <section aria-labelledby="list-title">
+    <h2 id="list-title">Participantes <span id="count">(0)</span></h2>
+    <p id="empty" class="hint">Agrega al menos dos personas o carga el ejemplo.</p>
+    <ul id="participants"></ul>
+    <p id="result" class="status" role="status" hidden></p>
+    <button id="draw" class="primary full" disabled>Simular sorteo y avisos</button>
+    <button id="reset" class="ghost" hidden>Empezar otro sorteo</button>
+  </section>
+</main>
+<script>
+'use strict';
+
+// Domain logic is independent of the interface and never performs network requests.
+function normalizePhone(raw) {
+  let value = raw.trim().replace(/[\s().-]/g, '').replace(/^00/, '+');
+  if (/^9\d{8}$/.test(value)) value = '+56' + value;
+  return /^\+[1-9]\d{7,14}$/.test(value) ? value : null;
+}
+
+function randomIndex(size) {
+  const values = new Uint32Array(1);
+  const limit = Math.floor(2 ** 32 / size) * size;
+  do { crypto.getRandomValues(values); } while (values[0] >= limit);
+  return values[0] % size;
+}
+
+function assignRecipients(participants) {
+  if (participants.length < 2) throw new Error('Se necesitan al menos dos participantes.');
+  const recipients = [...participants];
+  do {
+    for (let index = recipients.length - 1; index > 0; index--) {
+      const other = randomIndex(index + 1);
+      [recipients[index], recipients[other]] = [recipients[other], recipients[index]];
+    }
+  } while (recipients.some((person, index) => person.phone === participants[index].phone));
+  return participants.map((person, index) => ({ to: person.phone,
+    message: `¡Hola, ${person.name}! Te tocó regalarle a ${recipients[index].name}. ¡Guarda el secreto!` }));
+}
+
+const form = document.querySelector('#participant-form');
+const nameField = document.querySelector('#name');
+const phoneField = document.querySelector('#phone');
+const list = document.querySelector('#participants');
+const count = document.querySelector('#count');
+const empty = document.querySelector('#empty');
+const contactsButton = document.querySelector('#contacts');
+const contactHint = document.querySelector('#contact-hint');
+const examplesButton = document.querySelector('#examples');
+const notice = document.querySelector('#notice');
+const result = document.querySelector('#result');
+const drawButton = document.querySelector('#draw');
+const resetButton = document.querySelector('#reset');
+const participants = new Map();
+let drawn = false;
+let pickingContacts = false;
+
+function addParticipant(rawName, rawPhone) {
+  const name = rawName.trim().slice(0, 80);
+  const phone = normalizePhone(rawPhone);
+  if (!name) return 'Escribe un nombre.';
+  if (!phone) return 'Escribe un número válido con código de país.';
+  if (participants.has(phone)) return 'Ese número ya está en la lista.';
+  participants.set(phone, {name, phone});
+  return '';
+}
+
+function render() {
+  count.textContent = `(${participants.size})`;
+  empty.hidden = participants.size > 0;
+  drawButton.disabled = drawn || pickingContacts || participants.size < 2;
+  resetButton.hidden = !drawn;
+  for (const field of form.elements) field.disabled = drawn || pickingContacts;
+  list.replaceChildren();
+  for (const person of participants.values()) {
+    const item = document.createElement('li');
+    const identity = document.createElement('div');
+    const name = document.createElement('strong');
+    const phone = document.createElement('span');
+    name.textContent = person.name;
+    phone.textContent = person.phone;
+    phone.className = 'hint';
+    identity.append(name, phone);
+    item.append(identity);
+    if (!drawn) {
+      const remove = document.createElement('button');
+      remove.className = 'ghost';
+      remove.textContent = 'Quitar';
+      remove.setAttribute('aria-label', `Quitar a ${person.name}`);
+      remove.addEventListener('click', () => {
+        participants.delete(person.phone);
+        notice.textContent = `${person.name} salió de la lista.`;
+        render();
+        nameField.focus();
+      });
+      item.append(remove);
+    }
+    list.append(item);
+  }
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  if (drawn || pickingContacts) return;
+  const issue = addParticipant(nameField.value, phoneField.value);
+  notice.textContent = issue || 'Participante agregado.';
+  if (issue) return;
+  form.reset();
+  render();
+  nameField.focus();
+});
+
+examplesButton.addEventListener('click', () => {
+  const sample = [['Camila', '+12025550101'], ['Diego', '+12025550102'], ['Josefa', '+12025550103'], ['Martín', '+12025550104']];
+  let added = 0;
+  for (const [name, phone] of sample) if (!addParticipant(name, phone)) added++;
+  notice.textContent = added ? `Se agregaron ${added} participantes ficticios.` : 'El ejemplo ya está en la lista.';
+  render();
+});
+
+const canPick = window.isSecureContext && typeof navigator.contacts?.select === 'function';
+contactsButton.hidden = !canPick;
+contactHint.hidden = canPick;
+contactsButton.addEventListener('click', async () => {
+  if (drawn || pickingContacts) return;
+  try {
+    const pending = navigator.contacts.select(['name', 'tel'], {multiple: true});
+    pickingContacts = true;
+    render();
+    const selected = await pending;
+    let added = 0;
+    for (const contact of selected) {
+      const phones = [...new Set((contact.tel || []).map(normalizePhone).filter(Boolean))];
+      if (phones.length === 1 && !addParticipant(contact.name?.[0] || '', phones[0])) added++;
+    }
+    notice.textContent = `${added} contactos agregados. ` + (added < selected.length
+      ? 'Si un contacto tiene varios números, elige el que usa en WhatsApp e ingrésalo manualmente. Los números repetidos o incompletos se omiten.' : '');
+  } catch (error) {
+    notice.textContent = error.name === 'AbortError' ? 'Selección cancelada.' : 'No pudimos abrir tus contactos. Puedes agregarlos manualmente.';
+  } finally {
+    pickingContacts = false;
+    render();
+    contactsButton.focus();
+  }
+});
+
+drawButton.addEventListener('click', () => {
+  if (drawn || pickingContacts || participants.size < 2) return;
+  const notices = assignRecipients([...participants.values()]);
+  drawn = true;
+  result.hidden = false;
+  result.textContent = `Sorteo completado. Se simularon ${notices.length} avisos. La prueba no envió mensajes por WhatsApp.`;
+  notice.textContent = '';
+  render();
+  resetButton.focus();
+});
+
+resetButton.addEventListener('click', () => {
+  participants.clear();
+  drawn = false;
+  result.hidden = true;
+  result.textContent = '';
+  form.reset();
+  render();
+  nameField.focus();
+});
+</script>
+</html>
