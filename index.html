@@ -2,7 +2,7 @@
 <html lang="es-CL">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Organiza sorteos 100% anónimos de Amigo Secreto con enlaces secretos por WhatsApp, sin guardar datos ni historial.">
+<meta name="description" content="Organiza sorteos 100% anónimos de Amigo Secreto con sobres protegidos por PIN en WhatsApp.">
 <meta name="theme-color" content="#18152f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -101,6 +101,8 @@
   button.secondary:hover { background: #e1dbff; }
   button.ghost { padding-inline: .65rem; color: #443196; background: transparent; }
   button.ghost:hover { background: #f2efff; }
+  button.danger { color: #9c1d32; background: #fdebed; }
+  button.danger:hover { background: #fbd5db; }
   button:disabled, button:disabled:hover { color: #5b5e75; background: #e9eaf3; cursor: default; }
   :focus-visible { outline: 3px solid #785aff; outline-offset: 3px; }
   .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .55rem; }
@@ -118,10 +120,21 @@
   .edit-row input { flex: 1 1 10rem; min-height: 2.55rem; margin-bottom: 0; padding: .45rem .7rem; }
   .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
   .status { color: #205240; background: #e1f9ee; border-radius: .75rem; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .95rem; }
+  .warn { color: #7a3e00; background: #fff3dc; border-radius: .75rem; padding: .8rem 1rem; margin-bottom: 1rem; font-size: .9rem; text-align: left; }
+  .error-box { color: #8c1a2e; background: #fdebed; border-radius: .75rem; padding: .75rem 1rem; margin: .75rem 0 1rem; font-size: .92rem; }
   .full { width: 100%; }
   #reset { margin-top: .4rem; }
   .reveal-card { text-align: center; }
   .reveal-card h2 { justify-content: center; margin-bottom: .75rem; }
+  .pin-input {
+    max-width: 14rem;
+    margin-inline: auto;
+    text-align: center;
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: .55rem;
+    padding-left: 1.35rem;
+  }
   .secret-box {
     margin: 1.25rem 0;
     padding: 1.5rem 1rem;
@@ -141,11 +154,11 @@
 <header class="wrap">
   <div>
     <div class="badges">
-      <p class="mode" id="mode-label">100% anónimo · Sin historial</p>
+      <p class="mode" id="mode-label">100% anónimo · Sobres con PIN</p>
       <button type="button" class="install-btn" id="install-app" hidden>Instalar app</button>
     </div>
     <h1>Amigo Secreto</h1>
-    <p class="subtitle" id="intro">Sortea y envía enlaces secretos cifrados por WhatsApp. Nadie ve las asignaciones y no guardamos ningún dato.</p>
+    <p class="subtitle" id="intro">Sortea y envía enlaces por WhatsApp. Cada persona crea su propio PIN de 4 dígitos para abrir su sobre, así ni el organizador puede verlo.</p>
     <p class="ios-tip" id="ios-install-tip" hidden>En iPhone: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong> para instalarla como app.</p>
   </div>
   <div class="gift-art" aria-hidden="true"><div class="gift"></div></div>
@@ -159,7 +172,7 @@
       <input id="name" maxlength="80" required placeholder="Por ejemplo, Camila">
       <label for="phone">Número de WhatsApp</label>
       <input id="phone" type="tel" maxlength="35" required placeholder="+56 9 1234 5678" aria-describedby="phone-hint">
-      <p class="hint" id="phone-hint">Incluye código de país (para Chile basta escribir 9XXXXXXXX).</p>
+      <p class="hint" id="phone-hint">Incluye código de país (para Chile basta escribir 9XXXXXXXX). Los teléfonos no se envían a ningún servidor.</p>
       <div class="actions">
         <button class="primary" type="submit">Agregar</button>
         <button class="secondary" type="button" id="contacts" hidden>Elegir de mis contactos</button>
@@ -172,9 +185,10 @@
   <section aria-labelledby="list-title">
     <h2 id="list-title">Participantes <span id="count">(0)</span></h2>
     <p id="delivery-status" class="status" role="status" hidden></p>
+    <p id="draw-error" class="error-box" role="alert" hidden></p>
     <p id="empty" class="hint">Agrega al menos dos personas para realizar el sorteo.</p>
     <ul id="participants"></ul>
-    <button id="draw" class="primary full" disabled>Sortear y crear enlaces secretos</button>
+    <button id="draw" class="primary full" disabled>Sortear y crear sobres con PIN</button>
     <button id="reset" class="ghost full" hidden>Empezar otro sorteo (borrar todo)</button>
   </section>
 </main>
@@ -183,14 +197,25 @@
   <section class="reveal-card" aria-labelledby="reveal-title">
     <h2 id="reveal-title">Sobre secreto</h2>
     <p id="reveal-subtitle">Cargando tu sobre secreto…</p>
-    <button type="button" class="primary full" id="reveal-btn" hidden>Revelar mi Amigo Secreto</button>
+    <p id="reveal-warning" class="warn" hidden></p>
+    <p id="reveal-error" class="error-box" role="alert" hidden></p>
+
+    <form id="pin-form" autocomplete="off" hidden>
+      <label for="pin-input" id="pin-label">PIN de 4 dígitos</label>
+      <input id="pin-input" class="pin-input" type="tel" inputmode="numeric" pattern="\d{4}" maxlength="4" required placeholder="••••">
+      <p class="hint" id="pin-help"></p>
+      <button type="submit" class="primary full" id="pin-submit">Continuar</button>
+    </form>
+
     <div class="secret-box" id="secret-box" hidden>
       <p class="label">Te tocó regalarle a:</p>
       <p class="recipient" id="secret-name"></p>
     </div>
-    <p class="hint" id="reveal-privacy" hidden>Guarda el secreto. Esta app no almacena datos ni historial en ningún servidor.</p>
+    <p class="hint" id="reveal-privacy" hidden>Guarda el secreto. Nadie puede abrir este sobre sin tu PIN de 4 dígitos.</p>
+
     <div class="actions" style="justify-content:center; margin-top: 1rem;">
       <button type="button" class="secondary" id="hide-btn" hidden>Ocultar nombre</button>
+      <button type="button" class="danger" id="delete-envelope-btn" hidden>Eliminar mi sobre</button>
       <button type="button" class="ghost" id="new-draw-btn">Crear un nuevo sorteo</button>
     </div>
   </section>
@@ -199,69 +224,13 @@
 <script>
 'use strict';
 
-// Sin localStorage, sessionStorage, IndexedDB ni cookies: todo vive solo en memoria y en el #hash cifrado.
+const API_BASE = 'https://amigo-secreto-handresh.netlify.app/api/envelopes';
+
+// Sin localStorage, sessionStorage, IndexedDB ni cookies: los teléfonos y listas viven solo en RAM.
 function normalizePhone(raw) {
   let value = raw.trim().replace(/[\s().-]/g, '').replace(/^00/, '+');
   if (/^9\d{8}$/.test(value)) value = '+56' + value;
   return /^\+[1-9]\d{7,14}$/.test(value) ? value : null;
-}
-
-function toBase64Url(bytes) {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-
-function fromBase64Url(str) {
-  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
-  const binary = atob(padded);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-  return bytes;
-}
-
-async function sealSecret(giver, receiver) {
-  const keyBytes = crypto.getRandomValues(new Uint8Array(16));
-  const iv = crypto.getRandomValues(new Uint8Array(12));
-  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
-  const plain = new TextEncoder().encode(JSON.stringify({ g: giver, r: receiver }));
-  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
-  const packed = new Uint8Array(keyBytes.length + iv.length + cipher.length);
-  packed.set(keyBytes, 0);
-  packed.set(iv, 16);
-  packed.set(cipher, 28);
-  return toBase64Url(packed);
-}
-
-async function openSecret(token) {
-  const packed = fromBase64Url(token);
-  if (packed.length < 44) throw new Error('Enlace inválido');
-  const keyBytes = packed.slice(0, 16);
-  const iv = packed.slice(16, 28);
-  const cipher = packed.slice(28);
-  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
-  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
-  const data = JSON.parse(new TextDecoder().decode(plain));
-  if (typeof data.g !== 'string' || typeof data.r !== 'string') throw new Error('Enlace inválido');
-  return { giver: data.g, receiver: data.r };
-}
-
-function randomIndex(size) {
-  const values = new Uint32Array(1);
-  const limit = Math.floor(2 ** 32 / size) * size;
-  do { crypto.getRandomValues(values); } while (values[0] >= limit);
-  return values[0] % size;
-}
-
-function derange(people) {
-  const recipients = [...people];
-  do {
-    for (let i = recipients.length - 1; i > 0; i--) {
-      const j = randomIndex(i + 1);
-      [recipients[i], recipients[j]] = [recipients[j], recipients[i]];
-    }
-  } while (recipients.some((person, i) => person.phone === people[i].phone));
-  return recipients;
 }
 
 const organizerView = document.querySelector('#organizer-view');
@@ -278,26 +247,38 @@ const notice = document.querySelector('#notice');
 const drawButton = document.querySelector('#draw');
 const resetButton = document.querySelector('#reset');
 const deliveryStatus = document.querySelector('#delivery-status');
+const drawError = document.querySelector('#draw-error');
 const installButton = document.querySelector('#install-app');
 const iosInstallTip = document.querySelector('#ios-install-tip');
 
 const revealTitle = document.querySelector('#reveal-title');
 const revealSubtitle = document.querySelector('#reveal-subtitle');
-const revealBtn = document.querySelector('#reveal-btn');
+const revealWarning = document.querySelector('#reveal-warning');
+const revealError = document.querySelector('#reveal-error');
+const pinForm = document.querySelector('#pin-form');
+const pinLabel = document.querySelector('#pin-label');
+const pinInput = document.querySelector('#pin-input');
+const pinHelp = document.querySelector('#pin-help');
+const pinSubmit = document.querySelector('#pin-submit');
 const secretBox = document.querySelector('#secret-box');
 const secretName = document.querySelector('#secret-name');
 const revealPrivacy = document.querySelector('#reveal-privacy');
 const hideBtn = document.querySelector('#hide-btn');
+const deleteEnvelopeBtn = document.querySelector('#delete-envelope-btn');
 const newDrawBtn = document.querySelector('#new-draw-btn');
 
-let participants = new Map();
+const participants = new Map();
 let shareItems = [];
 let editingPhone = null;
 let busy = false;
 let pickingContacts = false;
 let drawn = false;
 let deferredPrompt = null;
-let currentSecret = null;
+
+// Estado en memoria del sobre que se está abriendo
+let currentEnvelopeId = '';
+let currentEnvelopeClaimed = false;
+let currentUnlockedPin = '';
 
 function addParticipant(rawName, rawPhone) {
   const name = rawName.trim().slice(0, 80);
@@ -319,7 +300,7 @@ function updateSentSummary() {
   const sentCount = shareItems.filter((item) => item.sent).length;
   deliveryStatus.hidden = false;
   deliveryStatus.textContent =
-    `Sorteo listo y cifrado (${sentCount} de ${shareItems.length} enviados por WhatsApp). Toca cada botón para enviar el enlace secreto sin ver quién tocó.`;
+    `Sobres listos (${sentCount} de ${shareItems.length} enviados por WhatsApp). Cada persona creará su propio PIN de 4 dígitos al abrir su enlace.`;
 }
 
 function render() {
@@ -328,7 +309,7 @@ function render() {
   empty.hidden = size > 0;
   drawButton.hidden = drawn;
   drawButton.disabled = drawn || busy || pickingContacts || editingPhone !== null || participants.size < 2;
-  drawButton.textContent = busy ? 'Cifrando enlaces secretos…' : 'Sortear y crear enlaces secretos';
+  drawButton.textContent = busy ? 'Creando sobres secretos…' : 'Sortear y crear sobres con PIN';
   resetButton.hidden = !drawn;
   resetButton.disabled = busy;
 
@@ -498,6 +479,23 @@ function render() {
   }
 }
 
+async function envelopeApi(path, payload) {
+  const options =
+    payload === undefined
+      ? { cache: 'no-store' }
+      : {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        };
+  const response = await fetch(`${API_BASE}${path}`, options);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(data.error || 'No se pudo conectar con el servicio de sobres.');
+  }
+  return data;
+}
+
 form.addEventListener('submit', (event) => {
   event.preventDefault();
   if (drawn || busy || pickingContacts) return;
@@ -547,37 +545,36 @@ drawButton.addEventListener('click', async () => {
   if (drawn || busy || participants.size < 2) return;
   busy = true;
   notice.textContent = '';
+  drawError.hidden = true;
+  drawError.textContent = '';
   render();
 
   try {
     const people = [...participants.values()];
-    const recipients = derange(people);
+    // Solo enviamos los nombres al servidor; los teléfonos jamás salen de tu celular.
+    const data = await envelopeApi('', { names: people.map((p) => p.name) });
     const baseUrl = `${location.origin}${location.pathname}`;
-    const generated = [];
-
-    for (let i = 0; i < people.length; i++) {
-      const giver = people[i];
-      const receiver = recipients[i];
-      const token = await sealSecret(giver.name, receiver.name);
-      const shareUrl = `${baseUrl}#s=${token}`;
+    const generated = data.envelopes.map((env) => {
+      const person = people[env.index];
+      const shareUrl = `${baseUrl}#e=${env.id}`;
       const text =
-        `¡Hola, ${giver.name}! 🎁 Te invito al Amigo Secreto.\n` +
-        `Abre tu enlace secreto (solo tú) para ver a quién te tocó regalarle:\n${shareUrl}`;
-      const digits = giver.phone.replace(/^\+/, '');
-      generated.push({
-        name: giver.name,
+        `¡Hola, ${person.name}! 🎁 Te invito al Amigo Secreto.\n` +
+        `Abre este enlace y crea tu PIN secreto de 4 dígitos para ver a quién te tocó regalarle:\n${shareUrl}`;
+      const digits = person.phone.replace(/^\+/, '');
+      return {
+        name: person.name,
         shareUrl,
         waUrl: `https://wa.me/${digits}?text=${encodeURIComponent(text)}`,
         sent: false,
-      });
-    }
+      };
+    });
 
-    // Descartamos inmediatamente los teléfonos y nombres asignados de memoria.
     participants.clear();
     shareItems = generated;
     drawn = true;
-  } catch {
-    notice.textContent = 'No se pudieron generar los enlaces cifrados en este navegador.';
+  } catch (error) {
+    drawError.textContent = error.message || 'No se pudieron crear los sobres. Revisa tu conexión a internet.';
+    drawError.hidden = false;
   } finally {
     busy = false;
     render();
@@ -592,69 +589,164 @@ resetButton.addEventListener('click', () => {
   editingPhone = null;
   drawn = false;
   notice.textContent = '';
+  drawError.hidden = true;
+  drawError.textContent = '';
   form.reset();
   render();
   nameField.focus();
 });
 
-// Vista de revelación cuando un participante abre su enlace secreto (#s=...)
-async function checkSecretHash() {
+// Vista del participante cuando abre #e=<uuid>
+function showPinForm(claimed, giver) {
+  currentEnvelopeClaimed = claimed;
+  pinForm.hidden = false;
+  pinInput.value = '';
+  revealError.hidden = true;
+  revealError.textContent = '';
+  secretBox.hidden = true;
+  revealPrivacy.hidden = true;
+  hideBtn.hidden = true;
+  deleteEnvelopeBtn.hidden = true;
+
+  if (!claimed) {
+    revealTitle.textContent = `Sobre secreto para ${giver}`;
+    revealSubtitle.textContent =
+      `Si eres ${giver}, crea tu PIN personal de 4 dígitos para proteger tu sobre y descubrir tu Amigo Secreto.`;
+    revealWarning.hidden = true;
+    pinLabel.textContent = 'Crea tu PIN de 4 dígitos';
+    pinInput.type = 'tel';
+    pinHelp.textContent = 'Recuerda este PIN: solo tú podrás volver a abrir este enlace.';
+    pinSubmit.textContent = 'Crear PIN y ver mi Amigo Secreto';
+  } else {
+    revealTitle.textContent = `Sobre protegido de ${giver}`;
+    revealSubtitle.textContent =
+      `Este sobre ya está protegido con un PIN. Ingresa tus 4 dígitos para ver tu Amigo Secreto.`;
+    revealWarning.textContent =
+      'Aviso de seguridad: si es la primera vez que abres este enlace y ya te pide PIN, avisa al organizador porque alguien más lo abrió antes.';
+    revealWarning.hidden = false;
+    pinLabel.textContent = 'Ingresa tu PIN de 4 dígitos';
+    pinInput.type = 'password';
+    pinHelp.textContent = '';
+    pinSubmit.textContent = 'Desbloquear sobre';
+  }
+}
+
+async function checkEnvelopeHash() {
   const hash = location.hash || '';
-  if (!hash.startsWith('#s=')) {
-    currentSecret = null;
+  if (!hash.startsWith('#e=')) {
+    currentEnvelopeId = '';
+    currentUnlockedPin = '';
     organizerView.hidden = false;
     revealView.hidden = true;
     return;
   }
 
+  currentEnvelopeId = hash.slice(3).trim();
+  currentUnlockedPin = '';
   organizerView.hidden = true;
   revealView.hidden = false;
+  pinForm.hidden = true;
   secretBox.hidden = true;
   revealPrivacy.hidden = true;
   hideBtn.hidden = true;
-  revealBtn.hidden = true;
+  deleteEnvelopeBtn.hidden = true;
+  revealWarning.hidden = true;
+  revealError.hidden = true;
   revealTitle.textContent = 'Sobre secreto';
-  revealSubtitle.textContent = 'Verificando enlace cifrado…';
+  revealSubtitle.textContent = 'Verificando estado del sobre…';
 
   try {
-    const token = hash.slice(3).trim();
-    currentSecret = await openSecret(token);
-    revealTitle.textContent = `Sobre secreto para ${currentSecret.giver}`;
-    revealSubtitle.textContent =
-      `Si eres ${currentSecret.giver}, toca el botón para revelar tu Amigo Secreto. Si abriste este enlace por error, ciérralo sin revelarlo.`;
-    revealBtn.textContent = `Soy ${currentSecret.giver}, revelar mi Amigo Secreto`;
-    revealBtn.hidden = false;
-  } catch {
-    currentSecret = null;
-    revealTitle.textContent = 'Enlace inválido';
-    revealSubtitle.textContent = 'Este enlace secreto está incompleto o dañado. Pide al organizador que te lo reenvíe.';
+    const info = await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`);
+    showPinForm(Boolean(info.claimed), info.giver);
+  } catch (error) {
+    revealTitle.textContent = 'Sobre no disponible';
+    revealSubtitle.textContent = error.message || 'Este sobre no existe, expiró o ya fue eliminado.';
   }
 }
 
-revealBtn.addEventListener('click', () => {
-  if (!currentSecret) return;
-  secretName.textContent = currentSecret.receiver;
-  secretBox.hidden = false;
-  revealPrivacy.hidden = false;
-  hideBtn.hidden = false;
-  revealBtn.hidden = true;
+pinInput.addEventListener('input', () => {
+  pinInput.value = pinInput.value.replace(/\D/g, '').slice(0, 4);
+});
+
+pinForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const pin = pinInput.value.trim();
+  if (!/^\d{4}$/.test(pin)) {
+    revealError.textContent = 'Escribe exactamente 4 números.';
+    revealError.hidden = false;
+    pinInput.focus();
+    return;
+  }
+
+  pinSubmit.disabled = true;
+  revealError.hidden = true;
+  try {
+    const action = currentEnvelopeClaimed ? 'unlock' : 'claim';
+    const res = await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`, { action, pin });
+    currentEnvelopeClaimed = true;
+    currentUnlockedPin = pin;
+    pinInput.value = '';
+    pinForm.hidden = true;
+    revealWarning.hidden = true;
+    revealTitle.textContent = `¡Hola, ${res.giver}!`;
+    revealSubtitle.textContent = 'Tu sobre está protegido con tu PIN personal.';
+    secretName.textContent = res.receiver;
+    secretBox.hidden = false;
+    revealPrivacy.hidden = false;
+    hideBtn.hidden = false;
+    deleteEnvelopeBtn.hidden = false;
+  } catch (error) {
+    revealError.textContent = error.message || 'No se pudo abrir el sobre.';
+    revealError.hidden = false;
+    pinInput.value = '';
+    pinInput.focus();
+  } finally {
+    pinSubmit.disabled = false;
+  }
 });
 
 hideBtn.addEventListener('click', () => {
   secretName.textContent = '';
-  secretBox.hidden = true;
-  hideBtn.hidden = true;
-  if (currentSecret) revealBtn.hidden = false;
+  currentUnlockedPin = '';
+  checkEnvelopeHash();
+});
+
+deleteEnvelopeBtn.addEventListener('click', async () => {
+  if (!currentEnvelopeId || !currentUnlockedPin) return;
+  if (!confirm('¿Seguro que deseas eliminar tu sobre para siempre? Asegúrate de recordar a tu Amigo Secreto.')) {
+    return;
+  }
+  deleteEnvelopeBtn.disabled = true;
+  try {
+    await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`, {
+      action: 'delete',
+      pin: currentUnlockedPin,
+    });
+    currentUnlockedPin = '';
+    secretName.textContent = '';
+    secretBox.hidden = true;
+    hideBtn.hidden = true;
+    deleteEnvelopeBtn.hidden = true;
+    revealPrivacy.hidden = true;
+    revealTitle.textContent = 'Sobre eliminado';
+    revealSubtitle.textContent = 'Tu sobre fue eliminado permanentemente. ¡Guarda el secreto!';
+  } catch (error) {
+    revealError.textContent = error.message || 'No se pudo eliminar el sobre.';
+    revealError.hidden = false;
+  } finally {
+    deleteEnvelopeBtn.disabled = false;
+  }
 });
 
 newDrawBtn.addEventListener('click', () => {
-  currentSecret = null;
+  currentEnvelopeId = '';
+  currentUnlockedPin = '';
   secretName.textContent = '';
   history.replaceState(null, '', location.pathname);
-  checkSecretHash();
+  checkEnvelopeHash();
 });
 
-window.addEventListener('hashchange', checkSecretHash);
+window.addEventListener('hashchange', checkEnvelopeHash);
 
 // PWA: instalación en Android/Chrome y guía en iOS Safari
 const isStandalone =
@@ -691,6 +783,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 }
 
 render();
-checkSecretHash();
+checkEnvelopeHash();
 </script>
 </html>
