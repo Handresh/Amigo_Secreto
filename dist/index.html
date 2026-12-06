@@ -114,6 +114,8 @@
   li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: .6rem .75rem; margin-bottom: .5rem; gap: .6rem; border: 1px solid #e5e7f1; border-radius: .75rem; background: #fafaff; }
   li div { min-width: 0; overflow-wrap: anywhere; }
   li span { display: block; }
+  .edit-row { display: flex; flex: 1 1 12rem; flex-wrap: wrap; align-items: center; gap: .45rem; width: 100%; }
+  .edit-row input { flex: 1 1 10rem; min-height: 2.55rem; margin-bottom: 0; padding: .45rem .7rem; }
   .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
   .status { color: #205240; background: #e1f9ee; border-radius: .75rem; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .95rem; }
   .full { width: 100%; }
@@ -288,8 +290,9 @@ const revealPrivacy = document.querySelector('#reveal-privacy');
 const hideBtn = document.querySelector('#hide-btn');
 const newDrawBtn = document.querySelector('#new-draw-btn');
 
-const participants = new Map();
+let participants = new Map();
 let shareItems = [];
+let editingPhone = null;
 let busy = false;
 let pickingContacts = false;
 let drawn = false;
@@ -324,7 +327,7 @@ function render() {
   count.textContent = `(${size})`;
   empty.hidden = size > 0;
   drawButton.hidden = drawn;
-  drawButton.disabled = drawn || busy || pickingContacts || participants.size < 2;
+  drawButton.disabled = drawn || busy || pickingContacts || editingPhone !== null || participants.size < 2;
   drawButton.textContent = busy ? 'Cifrando enlaces secretos…' : 'Sortear y crear enlaces secretos';
   resetButton.hidden = !drawn;
   resetButton.disabled = busy;
@@ -386,6 +389,67 @@ function render() {
   updateSentSummary();
   for (const person of participants.values()) {
     const li = document.createElement('li');
+
+    if (!drawn && !busy && editingPhone === person.phone) {
+      const editForm = document.createElement('form');
+      editForm.className = 'edit-row';
+      editForm.autocomplete = 'off';
+
+      const input = document.createElement('input');
+      input.type = 'text';
+      input.maxLength = 80;
+      input.required = true;
+      input.value = person.name;
+      input.setAttribute('aria-label', `Editar nombre de ${person.name}`);
+
+      const saveBtn = document.createElement('button');
+      saveBtn.type = 'submit';
+      saveBtn.className = 'primary';
+      saveBtn.style.minHeight = '2.45rem';
+      saveBtn.style.padding = '.4rem .8rem';
+      saveBtn.textContent = 'Guardar';
+
+      const cancelBtn = document.createElement('button');
+      cancelBtn.type = 'button';
+      cancelBtn.className = 'ghost';
+      cancelBtn.style.minHeight = '2.45rem';
+      cancelBtn.textContent = 'Cancelar';
+      cancelBtn.addEventListener('click', () => {
+        editingPhone = null;
+        render();
+      });
+
+      editForm.addEventListener('submit', (event) => {
+        event.preventDefault();
+        const updated = input.value.trim().slice(0, 80);
+        if (!updated) {
+          notice.textContent = 'El nombre no puede quedar vacío.';
+          input.focus();
+          return;
+        }
+        person.name = updated;
+        editingPhone = null;
+        notice.textContent = `Nombre actualizado a ${updated}.`;
+        render();
+      });
+
+      input.addEventListener('keydown', (event) => {
+        if (event.key === 'Escape') {
+          editingPhone = null;
+          render();
+        }
+      });
+
+      editForm.append(input, saveBtn, cancelBtn);
+      li.append(editForm);
+      list.append(li);
+      queueMicrotask(() => {
+        input.focus();
+        input.select();
+      });
+      continue;
+    }
+
     const info = document.createElement('div');
     const nameEl = document.createElement('strong');
     const phoneEl = document.createElement('span');
@@ -396,18 +460,39 @@ function render() {
     li.append(info);
 
     if (!drawn && !busy) {
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.className = 'secondary';
+      edit.style.minHeight = '2.35rem';
+      edit.style.padding = '.35rem .7rem';
+      edit.style.fontSize = '.9rem';
+      edit.textContent = 'Editar';
+      edit.setAttribute('aria-label', `Editar nombre de ${person.name}`);
+      edit.addEventListener('click', () => {
+        editingPhone = person.phone;
+        notice.textContent = '';
+        render();
+      });
+
       const remove = document.createElement('button');
       remove.type = 'button';
       remove.className = 'ghost';
+      remove.style.minHeight = '2.35rem';
       remove.textContent = 'Quitar';
       remove.setAttribute('aria-label', `Quitar a ${person.name}`);
       remove.addEventListener('click', () => {
         participants.delete(person.phone);
+        if (editingPhone === person.phone) editingPhone = null;
         notice.textContent = `${person.name} salió de la lista.`;
         render();
         nameField.focus();
       });
-      li.append(remove);
+
+      actions.append(edit, remove);
+      li.append(actions);
     }
     list.append(li);
   }
@@ -504,6 +589,7 @@ resetButton.addEventListener('click', () => {
   if (busy) return;
   participants.clear();
   shareItems = [];
+  editingPhone = null;
   drawn = false;
   notice.textContent = '';
   form.reset();
