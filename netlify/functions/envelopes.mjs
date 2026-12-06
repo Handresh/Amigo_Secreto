@@ -212,7 +212,7 @@ export default async (request, context) => {
         metadata: { expiresAt: record.expiresAt },
       });
 
-      if (!writeRes.modified) {
+      if (writeRes && writeRes.modified === false) {
         return json(
           request,
           { error: 'Este sobre acaba de ser protegido con un PIN. Recarga e ingresa el PIN.' },
