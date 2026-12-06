@@ -556,7 +556,7 @@ drawButton.addEventListener('click', async () => {
     const baseUrl = `${location.origin}${location.pathname}`;
     const generated = data.envelopes.map((env) => {
       const person = people[env.index];
-      const shareUrl = `${baseUrl}#e=${env.id}`;
+      const shareUrl = `${baseUrl}#${env.id}`;
       const text =
         `¡Hola, ${person.name}! 🎁 Te invito al Amigo Secreto.\n` +
         `Abre este enlace y crea tu PIN secreto de 4 dígitos para ver a quién te tocó regalarle:\n${shareUrl}`;
@@ -632,8 +632,9 @@ function showPinForm(claimed, giver) {
 }
 
 async function checkEnvelopeHash() {
-  const hash = location.hash || '';
-  if (!hash.startsWith('#e=')) {
+  const rawHash = (location.hash || '').replace(/^#/, '').trim();
+  const envelopeId = rawHash.startsWith('e=') ? rawHash.slice(2).trim() : rawHash;
+  if (!envelopeId || !/^[0-9A-Za-z-]{8,40}$/.test(envelopeId)) {
     currentEnvelopeId = '';
     currentUnlockedPin = '';
     organizerView.hidden = false;
@@ -641,7 +642,7 @@ async function checkEnvelopeHash() {
     return;
   }
 
-  currentEnvelopeId = hash.slice(3).trim();
+  currentEnvelopeId = envelopeId;
   currentUnlockedPin = '';
   organizerView.hidden = true;
   revealView.hidden = false;
