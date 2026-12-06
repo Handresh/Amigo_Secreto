@@ -2,7 +2,7 @@
 <html lang="es-CL">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="description" content="Organiza sorteos anónimos de Amigo Secreto con avisos privados por WhatsApp, sin guardar datos ni historial.">
+<meta name="description" content="Organiza sorteos 100% anónimos de Amigo Secreto con enlaces secretos por WhatsApp, sin guardar datos ni historial.">
 <meta name="theme-color" content="#18152f">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -23,6 +23,8 @@
     --muted: #56596f;
     --line: #dde0ec;
     --mint: #bef6db;
+    --wa: #168a46;
+    --wa-hover: #127038;
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -67,6 +69,7 @@
   .gift::before { content: ''; position: absolute; inset: -17% -8% auto; height: 27%; border-radius: .3rem; background: linear-gradient(90deg, #ddd0ff 44%, #caffdf 44% 56%, #ddd0ff 56%); box-shadow: 0 .16rem 0 #17133030; }
   .gift::after { content: ''; position: absolute; width: 30%; height: 35%; left: 36%; top: -51%; border: .22rem solid var(--mint); border-radius: 65% 65% 18% 65%; transform: rotate(38deg); }
   main.wrap { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; padding-block: 1.25rem 3rem; align-items: start; }
+  main.wrap.reveal-only { grid-template-columns: minmax(0, 34rem); justify-content: center; }
   section { min-width: 0; padding: clamp(1.25rem, 3vw, 2rem); border: 1px solid var(--line); border-radius: 1.4rem; background: #fff; box-shadow: 0 10px 28px #29225408; }
   h2 { display: flex; align-items: center; gap: .6rem; font-size: clamp(1.25rem, 3vw, 1.55rem); letter-spacing: -.035em; line-height: 1.2; margin: 0 0 1.25rem; }
   #count { padding: .2rem .55rem; border-radius: 2rem; background: #eeebff; color: #4b328f; font-size: .875rem; letter-spacing: 0; }
@@ -75,9 +78,25 @@
   input { width: 100%; min-height: 3.15rem; padding: .7rem .9rem; margin-bottom: 1rem; border: 1px solid #aeb3c8; border-radius: .75rem; background: #fafaff; color: var(--ink); font: inherit; }
   input::placeholder { color: #686b82; }
   #phone { margin-bottom: .3rem; }
-  button { min-height: 2.85rem; padding: .6rem 1rem; border: 1px solid transparent; border-radius: .75rem; font: inherit; font-weight: 700; cursor: pointer; }
-  button.primary { color: #fff; background: var(--accent); }
-  button.primary:hover { background: #4227b9; }
+  button, a.btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: .4rem;
+    min-height: 2.85rem;
+    padding: .6rem 1rem;
+    border: 1px solid transparent;
+    border-radius: .75rem;
+    font: inherit;
+    font-weight: 700;
+    text-decoration: none;
+    cursor: pointer;
+  }
+  button.primary, a.btn.primary { color: #fff; background: var(--accent); }
+  button.primary:hover, a.btn.primary:hover { background: #4227b9; }
+  button.wa, a.btn.wa { color: #fff; background: var(--wa); min-height: 2.45rem; padding: .45rem .85rem; font-size: .9rem; }
+  button.wa:hover, a.btn.wa:hover { background: var(--wa-hover); }
+  button.wa.sent, a.btn.wa.sent { color: #1b5c36; background: #dff7e8; border-color: #b7e8c9; }
   button.secondary { color: #3a2888; background: #eeebff; }
   button.secondary:hover { background: #e1dbff; }
   button.ghost { padding-inline: .65rem; color: #443196; background: transparent; }
@@ -92,43 +111,45 @@
   #empty { display: grid; place-items: center; min-height: 8rem; padding: 1rem; border: 1px dashed #c6c9db; border-radius: .9rem; background: #fafaff; text-align: center; }
   ul { list-style: none; margin: 0 0 1rem; padding: 0; }
   ul:empty { margin: 0; }
-  li { display: flex; align-items: center; justify-content: space-between; padding: .55rem .7rem; margin-bottom: .45rem; gap: .6rem; border: 1px solid #e5e7f1; border-radius: .75rem; background: #fafaff; }
+  li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: .6rem .75rem; margin-bottom: .5rem; gap: .6rem; border: 1px solid #e5e7f1; border-radius: .75rem; background: #fafaff; }
   li div { min-width: 0; overflow-wrap: anywhere; }
   li span { display: block; }
-  .status { color: #205240; background: #e1f9ee; border-radius: .75rem; padding: .85rem 1rem; }
-  .warn { color: #6b3f00; background: #fff4df; border-radius: .75rem; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .92rem; }
+  .row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; }
+  .status { color: #205240; background: #e1f9ee; border-radius: .75rem; padding: .85rem 1rem; margin-bottom: 1rem; font-size: .95rem; }
   .full { width: 100%; }
   #reset { margin-top: .4rem; }
-  .connection { grid-column: 1 / -1; }
-  details summary { cursor: pointer; font-weight: 700; }
-  details[open] summary { margin-bottom: 1rem; }
-  .check { display: flex; gap: .6rem; align-items: flex-start; margin: 0 0 1rem; font-weight: 550; }
-  .check input { width: 1.15rem; height: 1.15rem; min-height: 0; margin: .18rem 0 0; flex: none; accent-color: var(--accent); }
-  .test { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: 0 .65rem; }
-  .test label { grid-column: 1 / -1; }
-  #delivery-status { font-weight: 600; margin-top: .85rem; }
-  .delivery-state { text-align: end; }
+  .reveal-card { text-align: center; }
+  .reveal-card h2 { justify-content: center; margin-bottom: .75rem; }
+  .secret-box {
+    margin: 1.25rem 0;
+    padding: 1.5rem 1rem;
+    border-radius: 1rem;
+    background: linear-gradient(135deg, #18152f, #402d9a);
+    color: #fff;
+  }
+  .secret-box .label { font-size: .9rem; color: #d5cef2; margin-bottom: .35rem; }
+  .secret-box .recipient { font-size: clamp(1.8rem, 6vw, 2.6rem); font-weight: 800; letter-spacing: -.03em; color: var(--mint); margin: 0; }
   @media (max-width: 680px) {
     .wrap { width: calc(100% - 1.5rem); }
     header { gap: .7rem; margin-top: .75rem; border-radius: 1.35rem; }
     .gift-art { width: clamp(3.75rem, 16vw, 6rem); }
     main.wrap { grid-template-columns: 1fr; gap: .85rem; padding-top: .85rem; }
-    .test { grid-template-columns: 1fr; }
   }
 </style>
 <header class="wrap">
   <div>
     <div class="badges">
-      <p class="mode" id="mode-label">Verificando WhatsApp…</p>
+      <p class="mode" id="mode-label">100% anónimo · Sin historial</p>
       <button type="button" class="install-btn" id="install-app" hidden>Instalar app</button>
     </div>
     <h1>Amigo Secreto</h1>
-    <p class="subtitle" id="intro">Sorteo 100% anónimo con aviso privado por WhatsApp. No guardamos datos ni historial.</p>
+    <p class="subtitle" id="intro">Sortea y envía enlaces secretos cifrados por WhatsApp. Nadie ve las asignaciones y no guardamos ningún dato.</p>
     <p class="ios-tip" id="ios-install-tip" hidden>En iPhone: toca <strong>Compartir</strong> y luego <strong>Agregar a inicio</strong> para instalarla como app.</p>
   </div>
   <div class="gift-art" aria-hidden="true"><div class="gift"></div></div>
 </header>
-<main class="wrap">
+
+<main class="wrap" id="organizer-view">
   <section aria-labelledby="add-title">
     <h2 id="add-title">Agregar participantes</h2>
     <form id="participant-form" autocomplete="off">
@@ -136,7 +157,7 @@
       <input id="name" maxlength="80" required placeholder="Por ejemplo, Camila">
       <label for="phone">Número de WhatsApp</label>
       <input id="phone" type="tel" maxlength="35" required placeholder="+56 9 1234 5678" aria-describedby="phone-hint">
-      <p class="hint" id="phone-hint">Incluye el código de país (para Chile puedes escribir 9XXXXXXXX).</p>
+      <p class="hint" id="phone-hint">Incluye código de país (para Chile basta escribir 9XXXXXXXX).</p>
       <div class="actions">
         <button class="primary" type="submit">Agregar</button>
         <button class="secondary" type="button" id="contacts" hidden>Elegir de mis contactos</button>
@@ -145,46 +166,104 @@
     <p id="contact-hint" class="hint" hidden>En este navegador puedes agregar los participantes manualmente.</p>
     <div id="notice" role="status"></div>
   </section>
+
   <section aria-labelledby="list-title">
     <h2 id="list-title">Participantes <span id="count">(0)</span></h2>
-    <p id="server-alert" class="warn" hidden></p>
+    <p id="delivery-status" class="status" role="status" hidden></p>
     <p id="empty" class="hint">Agrega al menos dos personas para realizar el sorteo.</p>
     <ul id="participants"></ul>
-    <div id="pin-wrap" hidden>
-      <label for="app-pin">PIN del organizador</label>
-      <input id="app-pin" type="password" inputmode="numeric" autocomplete="off" placeholder="Ingresa el PIN configurado en Netlify">
-    </div>
-    <label class="check" id="consent-label">
-      <input id="consent" type="checkbox">
-      Todas las personas aceptaron recibir el aviso por WhatsApp.
-    </label>
-    <button id="draw" class="primary full" disabled>Sortear y avisar por WhatsApp</button>
-    <button id="reset" class="ghost full" hidden>Empezar otro sorteo (limpiar pantalla)</button>
-    <p id="delivery-status" class="status" role="status" hidden></p>
-  </section>
-  <section class="connection" id="test-section" hidden aria-label="Prueba de WhatsApp">
-    <details>
-      <summary>Probar conexión con el número de prueba de Meta</summary>
-      <p class="hint" id="mode-hint"></p>
-      <form id="test-form" class="test" autocomplete="off">
-        <label for="test-phone">Tu WhatsApp autorizado en Meta</label>
-        <input id="test-phone" type="tel" required placeholder="+56 9 1234 5678">
-        <button type="submit" class="secondary">Enviarme mensaje de prueba</button>
-      </form>
-      <p id="test-status" class="hint" role="status"></p>
-    </details>
+    <button id="draw" class="primary full" disabled>Sortear y crear enlaces secretos</button>
+    <button id="reset" class="ghost full" hidden>Empezar otro sorteo (borrar todo)</button>
   </section>
 </main>
+
+<main class="wrap reveal-only" id="reveal-view" hidden>
+  <section class="reveal-card" aria-labelledby="reveal-title">
+    <h2 id="reveal-title">Sobre secreto</h2>
+    <p id="reveal-subtitle">Cargando tu sobre secreto…</p>
+    <button type="button" class="primary full" id="reveal-btn" hidden>Revelar mi Amigo Secreto</button>
+    <div class="secret-box" id="secret-box" hidden>
+      <p class="label">Te tocó regalarle a:</p>
+      <p class="recipient" id="secret-name"></p>
+    </div>
+    <p class="hint" id="reveal-privacy" hidden>Guarda el secreto. Esta app no almacena datos ni historial en ningún servidor.</p>
+    <div class="actions" style="justify-content:center; margin-top: 1rem;">
+      <button type="button" class="secondary" id="hide-btn" hidden>Ocultar nombre</button>
+      <button type="button" class="ghost" id="new-draw-btn">Crear un nuevo sorteo</button>
+    </div>
+  </section>
+</main>
+
 <script>
 'use strict';
 
-// Sin localStorage, sessionStorage ni cookies: todo vive solo en memoria mientras esta pestaña esté abierta.
+// Sin localStorage, sessionStorage, IndexedDB ni cookies: todo vive solo en memoria y en el #hash cifrado.
 function normalizePhone(raw) {
   let value = raw.trim().replace(/[\s().-]/g, '').replace(/^00/, '+');
   if (/^9\d{8}$/.test(value)) value = '+56' + value;
   return /^\+[1-9]\d{7,14}$/.test(value) ? value : null;
 }
 
+function toBase64Url(bytes) {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function fromBase64Url(str) {
+  const padded = str.replace(/-/g, '+').replace(/_/g, '/') + '==='.slice((str.length + 3) % 4);
+  const binary = atob(padded);
+  const bytes = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  return bytes;
+}
+
+async function sealSecret(giver, receiver) {
+  const keyBytes = crypto.getRandomValues(new Uint8Array(16));
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['encrypt']);
+  const plain = new TextEncoder().encode(JSON.stringify({ g: giver, r: receiver }));
+  const cipher = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, plain));
+  const packed = new Uint8Array(keyBytes.length + iv.length + cipher.length);
+  packed.set(keyBytes, 0);
+  packed.set(iv, 16);
+  packed.set(cipher, 28);
+  return toBase64Url(packed);
+}
+
+async function openSecret(token) {
+  const packed = fromBase64Url(token);
+  if (packed.length < 44) throw new Error('Enlace inválido');
+  const keyBytes = packed.slice(0, 16);
+  const iv = packed.slice(16, 28);
+  const cipher = packed.slice(28);
+  const key = await crypto.subtle.importKey('raw', keyBytes, { name: 'AES-GCM' }, false, ['decrypt']);
+  const plain = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, cipher);
+  const data = JSON.parse(new TextDecoder().decode(plain));
+  if (typeof data.g !== 'string' || typeof data.r !== 'string') throw new Error('Enlace inválido');
+  return { giver: data.g, receiver: data.r };
+}
+
+function randomIndex(size) {
+  const values = new Uint32Array(1);
+  const limit = Math.floor(2 ** 32 / size) * size;
+  do { crypto.getRandomValues(values); } while (values[0] >= limit);
+  return values[0] % size;
+}
+
+function derange(people) {
+  const recipients = [...people];
+  do {
+    for (let i = recipients.length - 1; i > 0; i--) {
+      const j = randomIndex(i + 1);
+      [recipients[i], recipients[j]] = [recipients[j], recipients[i]];
+    }
+  } while (recipients.some((person, i) => person.phone === people[i].phone));
+  return recipients;
+}
+
+const organizerView = document.querySelector('#organizer-view');
+const revealView = document.querySelector('#reveal-view');
 const form = document.querySelector('#participant-form');
 const nameField = document.querySelector('#name');
 const phoneField = document.querySelector('#phone');
@@ -196,112 +275,125 @@ const contactHint = document.querySelector('#contact-hint');
 const notice = document.querySelector('#notice');
 const drawButton = document.querySelector('#draw');
 const resetButton = document.querySelector('#reset');
-const consent = document.querySelector('#consent');
-const consentLabel = document.querySelector('#consent-label');
-const pinWrap = document.querySelector('#pin-wrap');
-const pinField = document.querySelector('#app-pin');
-const serverAlert = document.querySelector('#server-alert');
 const deliveryStatus = document.querySelector('#delivery-status');
-const modeLabel = document.querySelector('#mode-label');
-const modeHint = document.querySelector('#mode-hint');
-const testSection = document.querySelector('#test-section');
-const testForm = document.querySelector('#test-form');
-const testStatus = document.querySelector('#test-status');
 const installButton = document.querySelector('#install-app');
 const iosInstallTip = document.querySelector('#ios-install-tip');
 
+const revealTitle = document.querySelector('#reveal-title');
+const revealSubtitle = document.querySelector('#reveal-subtitle');
+const revealBtn = document.querySelector('#reveal-btn');
+const secretBox = document.querySelector('#secret-box');
+const secretName = document.querySelector('#secret-name');
+const revealPrivacy = document.querySelector('#reveal-privacy');
+const hideBtn = document.querySelector('#hide-btn');
+const newDrawBtn = document.querySelector('#new-draw-btn');
+
 const participants = new Map();
-let results = [];
-let serverConfigured = false;
-let pinRequired = false;
+let shareItems = [];
 let busy = false;
 let pickingContacts = false;
 let drawn = false;
 let deferredPrompt = null;
+let currentSecret = null;
 
 function addParticipant(rawName, rawPhone) {
   const name = rawName.trim().slice(0, 80);
   const phone = normalizePhone(rawPhone);
   if (!name) return 'Escribe un nombre.';
   if (!phone) return 'Escribe un número válido con código de país.';
-  if (participants.size >= 30) return 'El máximo por sorteo es de 30 participantes.';
+  if (participants.size >= 40) return 'El máximo por sorteo es de 40 participantes.';
   if (participants.has(phone)) return 'Ese número ya está en la lista.';
   participants.set(phone, { name, phone });
   return '';
 }
 
-function statusLabel(status, code) {
-  if (status === 'failed' && code === 190) return 'Token de Meta vencido o inválido';
-  if (status === 'failed' && code === 131030) return 'Número no autorizado en Meta';
-  if (status === 'failed' && code === 131047) return 'Debe escribir al número de prueba (ventana 24h)';
-  if (status === 'failed' && code === 132001) return 'Plantilla no disponible';
-  if (status === 'failed' && code) return `Rechazado por Meta (${code})`;
-  return {
-    accepted: 'Enviado por WhatsApp',
-    failed: 'Rechazado',
-    unknown: 'Sin confirmación',
-  }[status] || 'Desconocido';
-}
-
-function setDelivery(text, isError = false) {
-  deliveryStatus.textContent = text;
-  deliveryStatus.hidden = !text;
-  deliveryStatus.className = isError ? 'warn' : 'status';
+function updateSentSummary() {
+  if (!shareItems.length) {
+    deliveryStatus.hidden = true;
+    deliveryStatus.textContent = '';
+    return;
+  }
+  const sentCount = shareItems.filter((item) => item.sent).length;
+  deliveryStatus.hidden = false;
+  deliveryStatus.textContent =
+    `Sorteo listo y cifrado (${sentCount} de ${shareItems.length} enviados por WhatsApp). Toca cada botón para enviar el enlace secreto sin ver quién tocó.`;
 }
 
 function render() {
-  const size = results.length || participants.size;
+  const size = shareItems.length || participants.size;
   count.textContent = `(${size})`;
   empty.hidden = size > 0;
-  consentLabel.hidden = drawn;
-  pinWrap.hidden = !pinRequired || drawn;
+  drawButton.hidden = drawn;
+  drawButton.disabled = drawn || busy || pickingContacts || participants.size < 2;
+  drawButton.textContent = busy ? 'Cifrando enlaces secretos…' : 'Sortear y crear enlaces secretos';
   resetButton.hidden = !drawn;
   resetButton.disabled = busy;
-
-  const pinReady = !pinRequired || pinField.value.trim().length > 0;
-  drawButton.hidden = drawn;
-  drawButton.disabled =
-    drawn ||
-    busy ||
-    pickingContacts ||
-    !serverConfigured ||
-    participants.size < 2 ||
-    participants.size > 30 ||
-    !consent.checked ||
-    !pinReady;
-  drawButton.textContent = busy
-    ? 'Sorteando y enviando avisos…'
-    : 'Sortear y avisar por WhatsApp';
 
   for (const field of form.elements) {
     field.disabled = drawn || busy || pickingContacts;
   }
 
   list.replaceChildren();
-  if (results.length) {
-    for (const row of results) {
-      const item = document.createElement('li');
-      const name = document.createElement('strong');
-      const state = document.createElement('span');
-      name.textContent = row.name;
-      state.className = 'hint delivery-state';
-      state.textContent = statusLabel(row.status, row.code);
-      item.append(name, state);
-      list.append(item);
+
+  if (shareItems.length) {
+    updateSentSummary();
+    for (const itemData of shareItems) {
+      const li = document.createElement('li');
+      const info = document.createElement('div');
+      const nameEl = document.createElement('strong');
+      const stateEl = document.createElement('span');
+      nameEl.textContent = itemData.name;
+      stateEl.className = 'hint';
+      stateEl.textContent = itemData.sent ? 'Enviado por WhatsApp ✓' : 'Pendiente de enviar';
+      info.append(nameEl, stateEl);
+
+      const actions = document.createElement('div');
+      actions.className = 'row-actions';
+
+      const waLink = document.createElement('a');
+      waLink.className = itemData.sent ? 'btn wa sent' : 'btn wa';
+      waLink.href = itemData.waUrl;
+      waLink.target = '_blank';
+      waLink.rel = 'noopener noreferrer';
+      waLink.textContent = itemData.sent ? 'Reenviar WhatsApp' : 'Enviar por WhatsApp';
+      waLink.addEventListener('click', () => {
+        itemData.sent = true;
+        render();
+      });
+
+      const copyBtn = document.createElement('button');
+      copyBtn.type = 'button';
+      copyBtn.className = 'ghost';
+      copyBtn.textContent = 'Copiar';
+      copyBtn.setAttribute('aria-label', `Copiar enlace secreto de ${itemData.name}`);
+      copyBtn.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(itemData.shareUrl);
+          copyBtn.textContent = 'Copiado ✓';
+          setTimeout(() => { copyBtn.textContent = 'Copiar'; }, 1800);
+        } catch {
+          notice.textContent = 'No se pudo copiar automáticamente; usa el botón de WhatsApp.';
+        }
+      });
+
+      actions.append(waLink, copyBtn);
+      li.append(info, actions);
+      list.append(li);
     }
     return;
   }
 
+  updateSentSummary();
   for (const person of participants.values()) {
-    const item = document.createElement('li');
-    const identity = document.createElement('div');
-    const name = document.createElement('strong');
-    const phone = document.createElement('span');
-    name.textContent = person.name;
-    phone.textContent = person.phone;
-    phone.className = 'hint';
-    identity.append(name, phone);
-    item.append(identity);
+    const li = document.createElement('li');
+    const info = document.createElement('div');
+    const nameEl = document.createElement('strong');
+    const phoneEl = document.createElement('span');
+    nameEl.textContent = person.name;
+    phoneEl.textContent = person.phone;
+    phoneEl.className = 'hint';
+    info.append(nameEl, phoneEl);
+    li.append(info);
 
     if (!drawn && !busy) {
       const remove = document.createElement('button');
@@ -315,30 +407,10 @@ function render() {
         render();
         nameField.focus();
       });
-      item.append(remove);
+      li.append(remove);
     }
-    list.append(item);
+    list.append(li);
   }
-}
-
-async function api(path, payload) {
-  const options =
-    payload === undefined
-      ? { cache: 'no-store' }
-      : {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        };
-  const response = await fetch(`/api${path}`, options);
-  if (!response.headers.get('Content-Type')?.includes('application/json')) {
-    throw new Error('El servidor de WhatsApp no está disponible.');
-  }
-  const data = await response.json();
-  if (!response.ok) {
-    throw new Error(data.error || 'La operación falló.');
-  }
-  return data;
 }
 
 form.addEventListener('submit', (event) => {
@@ -387,29 +459,40 @@ contactsButton.addEventListener('click', async () => {
 });
 
 drawButton.addEventListener('click', async () => {
-  if (drawn || busy || !serverConfigured || participants.size < 2 || !consent.checked) return;
+  if (drawn || busy || participants.size < 2) return;
   busy = true;
   notice.textContent = '';
-  setDelivery('Realizando sorteo anónimo y enviando avisos por WhatsApp…');
   render();
 
   try {
-    const payload = {
-      consent: true,
-      people: [...participants.values()],
-      ...(pinRequired ? { pin: pinField.value.trim() } : {}),
-    };
-    const data = await api('/draw', payload);
-    results = data.results || [];
-    // Descartamos los teléfonos inmediatamente de memoria en el navegador.
+    const people = [...participants.values()];
+    const recipients = derange(people);
+    const baseUrl = `${location.origin}${location.pathname}`;
+    const generated = [];
+
+    for (let i = 0; i < people.length; i++) {
+      const giver = people[i];
+      const receiver = recipients[i];
+      const token = await sealSecret(giver.name, receiver.name);
+      const shareUrl = `${baseUrl}#s=${token}`;
+      const text =
+        `¡Hola, ${giver.name}! 🎁 Te invito al Amigo Secreto.\n` +
+        `Abre tu enlace secreto (solo tú) para ver a quién te tocó regalarle:\n${shareUrl}`;
+      const digits = giver.phone.replace(/^\+/, '');
+      generated.push({
+        name: giver.name,
+        shareUrl,
+        waUrl: `https://wa.me/${digits}?text=${encodeURIComponent(text)}`,
+        sent: false,
+      });
+    }
+
+    // Descartamos inmediatamente los teléfonos y nombres asignados de memoria.
     participants.clear();
+    shareItems = generated;
     drawn = true;
-    const accepted = results.filter((row) => row.status === 'accepted').length;
-    setDelivery(
-      `Sorteo anónimo completado: ${accepted} de ${results.length} avisos enviados por WhatsApp. Las asignaciones no se guardaron en ningún lugar.`
-    );
-  } catch (error) {
-    setDelivery(error.message, true);
+  } catch {
+    notice.textContent = 'No se pudieron generar los enlaces cifrados en este navegador.';
   } finally {
     busy = false;
     render();
@@ -420,75 +503,72 @@ drawButton.addEventListener('click', async () => {
 resetButton.addEventListener('click', () => {
   if (busy) return;
   participants.clear();
-  results = [];
+  shareItems = [];
   drawn = false;
-  consent.checked = false;
   notice.textContent = '';
-  setDelivery('');
   form.reset();
   render();
   nameField.focus();
 });
 
-testForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const phone = normalizePhone(document.querySelector('#test-phone').value);
-  if (!phone) {
-    testStatus.textContent = 'Escribe tu número con código de país.';
+// Vista de revelación cuando un participante abre su enlace secreto (#s=...)
+async function checkSecretHash() {
+  const hash = location.hash || '';
+  if (!hash.startsWith('#s=')) {
+    currentSecret = null;
+    organizerView.hidden = false;
+    revealView.hidden = true;
     return;
   }
-  const submit = testForm.querySelector('button[type=submit]');
-  submit.disabled = true;
-  testStatus.textContent = 'Enviando mensaje de prueba (hello_world)…';
+
+  organizerView.hidden = true;
+  revealView.hidden = false;
+  secretBox.hidden = true;
+  revealPrivacy.hidden = true;
+  hideBtn.hidden = true;
+  revealBtn.hidden = true;
+  revealTitle.textContent = 'Sobre secreto';
+  revealSubtitle.textContent = 'Verificando enlace cifrado…';
+
   try {
-    const payload = {
-      phone,
-      consent: true,
-      ...(pinRequired ? { pin: pinField.value.trim() } : {}),
-    };
-    const outcome = await api('/test', payload);
-    testStatus.textContent = `${statusLabel(outcome.status, outcome.code)}. Revisa tu WhatsApp.`;
-  } catch (error) {
-    testStatus.textContent = error.message;
-  } finally {
-    submit.disabled = false;
+    const token = hash.slice(3).trim();
+    currentSecret = await openSecret(token);
+    revealTitle.textContent = `Sobre secreto para ${currentSecret.giver}`;
+    revealSubtitle.textContent =
+      `Si eres ${currentSecret.giver}, toca el botón para revelar tu Amigo Secreto. Si abriste este enlace por error, ciérralo sin revelarlo.`;
+    revealBtn.textContent = `Soy ${currentSecret.giver}, revelar mi Amigo Secreto`;
+    revealBtn.hidden = false;
+  } catch {
+    currentSecret = null;
+    revealTitle.textContent = 'Enlace inválido';
+    revealSubtitle.textContent = 'Este enlace secreto está incompleto o dañado. Pide al organizador que te lo reenvíe.';
   }
+}
+
+revealBtn.addEventListener('click', () => {
+  if (!currentSecret) return;
+  secretName.textContent = currentSecret.receiver;
+  secretBox.hidden = false;
+  revealPrivacy.hidden = false;
+  hideBtn.hidden = false;
+  revealBtn.hidden = true;
 });
 
-consent.addEventListener('change', render);
-pinField.addEventListener('input', render);
+hideBtn.addEventListener('click', () => {
+  secretName.textContent = '';
+  secretBox.hidden = true;
+  hideBtn.hidden = true;
+  if (currentSecret) revealBtn.hidden = false;
+});
 
-// Estado inicial desde el servidor serverless
-api('/status')
-  .then((status) => {
-    serverConfigured = Boolean(status.configured);
-    pinRequired = Boolean(status.pinRequired);
-    if (serverConfigured) {
-      modeLabel.textContent =
-        status.mode === 'template'
-          ? 'WhatsApp activo · Plantilla'
-          : 'WhatsApp activo · Prueba Meta';
-      modeHint.textContent =
-        status.mode === 'template'
-          ? 'Se usará la plantilla aprobada en Meta. Este formulario envía la plantilla hello_world para validar la conexión.'
-          : 'Con el número de prueba de Meta, cada participante debe estar autorizado en Meta y haber escrito un mensaje al número de prueba en las últimas 24 horas.';
-      testSection.hidden = false;
-      serverAlert.hidden = true;
-    } else {
-      modeLabel.textContent = 'Falta configurar WhatsApp';
-      serverAlert.textContent =
-        'Configura WHATSAPP_TOKEN y WHATSAPP_PHONE_NUMBER_ID en las variables de entorno de Netlify para habilitar los envíos reales.';
-      serverAlert.hidden = false;
-    }
-    render();
-  })
-  .catch(() => {
-    modeLabel.textContent = 'Sin conexión al servidor';
-    serverAlert.textContent =
-      'No se pudo conectar con /api/status. Verifica tu conexión a internet o el despliegue en Netlify.';
-    serverAlert.hidden = false;
-    render();
-  });
+newDrawBtn.addEventListener('click', () => {
+  currentSecret = null;
+  secretName.textContent = '';
+  history.replaceState(null, '', location.pathname);
+  checkSecretHash();
+});
+
+window.addEventListener('hashchange', checkSecretHash);
 
 // PWA: instalación en Android/Chrome y guía en iOS Safari
 const isStandalone =
@@ -525,5 +605,6 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
 }
 
 render();
+checkSecretHash();
 </script>
 </html>
