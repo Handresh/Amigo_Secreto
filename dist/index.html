@@ -558,8 +558,7 @@ drawButton.addEventListener('click', async () => {
       const person = people[env.index];
       const shareUrl = `${baseUrl}#${env.id}`;
       const text =
-        `¡Hola, ${person.name}! 🎁 Te invito al Amigo Secreto.\n` +
-        `Abre este enlace y crea tu PIN secreto de 4 dígitos para ver a quién te tocó regalarle:\n${shareUrl}`;
+        `¡Hola, ${person.name}! 🎁 Te invito a saber quién es tu amigo secreto:\n${shareUrl}`;
       const digits = person.phone.replace(/^\+/, '');
       return {
         name: person.name,
