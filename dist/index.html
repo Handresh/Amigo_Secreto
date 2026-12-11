@@ -324,7 +324,7 @@ function makeShareItem({ name, phone, id, sent = false }) {
   const shareUrl = `${location.origin}${location.pathname}#${id}`;
   const message = `¡Hola, ${name}! 🎁 Te invito a saber quién es tu amigo secreto:\n${shareUrl}`;
   const waUrl = `https://wa.me/${phone.slice(1)}?text=${encodeURIComponent(message)}`;
-  return { name, phone, id, sent, shareUrl, waUrl };
+  return { name, phone, id, sent, waUrl };
 }
 
 function saveOrganizerState() {
@@ -440,22 +440,7 @@ function render() {
         updateSentSummary();
       });
 
-      const copyBtn = document.createElement('button');
-      copyBtn.type = 'button';
-      copyBtn.className = 'ghost';
-      copyBtn.textContent = 'Copiar';
-      copyBtn.setAttribute('aria-label', `Copiar enlace secreto de ${itemData.name}`);
-      copyBtn.addEventListener('click', async () => {
-        try {
-          await navigator.clipboard.writeText(itemData.shareUrl);
-          copyBtn.textContent = 'Copiado ✓';
-          setTimeout(() => { copyBtn.textContent = 'Copiar'; }, 1800);
-        } catch {
-          notice.textContent = 'No se pudo copiar automáticamente; usa el botón de WhatsApp.';
-        }
-      });
-
-      actions.append(waLink, copyBtn, markBtn);
+      actions.append(waLink, markBtn);
       li.append(info, actions);
       list.append(li);
     }
