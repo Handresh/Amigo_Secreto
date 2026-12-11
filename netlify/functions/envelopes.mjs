@@ -3,7 +3,6 @@ import {
   createCipheriv,
   createDecipheriv,
   randomBytes,
-  randomUUID,
   scryptSync,
   timingSafeEqual,
 } from 'node:crypto';
@@ -18,6 +17,8 @@ const ID_RE = /^[0-9A-Za-z]{8,16}$|^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][
 const ALPHABET = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';
 const PIN_RE = /^\d{4}$/;
 const MAX_PARTICIPANTS = 40;
+const MAX_GIFT_SUGGESTIONS = 10;
+const MAX_GIFT_LENGTH = 120;
 const TTL_MS = 14 * 24 * 60 * 60 * 1000; // 14 días
 
 function shortId(length = 10) {
@@ -56,15 +57,15 @@ function randomIndex(size) {
   return value[0] % size;
 }
 
-function derange(names) {
-  const perm = names.map((_, i) => i);
+function derange(participants) {
+  const perm = participants.map((_, i) => i);
   do {
     for (let i = perm.length - 1; i > 0; i--) {
       const j = randomIndex(i + 1);
       [perm[i], perm[j]] = [perm[j], perm[i]];
     }
   } while (perm.some((targetIdx, i) => targetIdx === i));
-  return perm.map((idx) => names[idx]);
+  return perm;
 }
 
 function encryptWithKey(text, keyBuf) {
@@ -95,6 +96,26 @@ function derivePinKeys(pin, saltHex) {
 
 function getEnvelopeStore() {
   return getStore({ name: 'sobres-amigo-secreto', consistency: 'strong' });
+}
+
+async function revealedEnvelope(store, record, assignment) {
+  if (record.assignmentVersion !== 1) {
+    return { giver: record.giver, receiver: assignment, claimed: true };
+  }
+
+  const { name, envelopeId } = JSON.parse(assignment);
+  const recipient = await store.getWithMetadata(envelopeId, { type: 'json' });
+  const recipientSuggestions = recipient?.data?.expiresAt > Date.now()
+    ? recipient.data.giftSuggestions ?? []
+    : [];
+
+  return {
+    giver: record.giver,
+    receiver: name,
+    claimed: true,
+    ownSuggestions: record.giftSuggestions ?? [],
+    recipientSuggestions,
+  };
 }
 
 export default async (request, context) => {
@@ -130,25 +151,32 @@ export default async (request, context) => {
     }
 
     const assigned = derange(names);
+    // Cada asignación apunta al sobre del destinatario, incluso si los nombres coinciden.
+    const ids = new Set();
+    while (ids.size < names.length) ids.add(shortId());
+    const envelopeIds = [...ids];
     const expiresAt = Date.now() + TTL_MS;
 
     const created = await Promise.all(
       names.map(async (giver, index) => {
-        const envelopeId = shortId(10);
-        const receiver = assigned[index];
+        const envelopeId = envelopeIds[index];
+        const target = assigned[index];
+        const assignment = JSON.stringify({ name: names[target], envelopeId: envelopeIds[target] });
         // Antes de que el participante cree su PIN, se guarda con una clave efímera que se destruye al reclamar.
         const tempKey = randomBytes(32);
         const record = {
           giver,
           claimed: false,
+          assignmentVersion: 1,
           tempKey: tempKey.toString('base64url'),
-          cipher: encryptWithKey(receiver, tempKey),
+          cipher: encryptWithKey(assignment, tempKey),
           expiresAt,
         };
-        await store.setJSON(envelopeId, record, {
+        const write = await store.setJSON(envelopeId, record, {
           onlyIfNew: true,
           metadata: { expiresAt },
         });
+        if (write?.modified === false) throw new Error('No se pudo reservar el identificador del sobre.');
         return { index, giver, id: envelopeId };
       })
     );
@@ -180,7 +208,7 @@ export default async (request, context) => {
     });
   }
 
-  // 3. Reclamar (crear PIN), desbloquear (ingresar PIN) o eliminar: POST /api/envelopes/:id
+  // 3. Reclamar, desbloquear, guardar sugerencias o eliminar: POST /api/envelopes/:id
   if (request.method === 'POST') {
     let body;
     try {
@@ -203,7 +231,8 @@ export default async (request, context) => {
           409
         );
       }
-      const receiver = decryptWithKey(record.cipher, Buffer.from(record.tempKey, 'base64url'));
+      const assignment = decryptWithKey(record.cipher, Buffer.from(record.tempKey, 'base64url'));
+      const revealed = await revealedEnvelope(store, record, assignment);
       const salt = randomBytes(16).toString('hex');
       const { encKey, verifyHash } = derivePinKeys(pin, salt);
 
@@ -211,9 +240,10 @@ export default async (request, context) => {
       const updated = {
         giver: record.giver,
         claimed: true,
+        assignmentVersion: record.assignmentVersion,
         salt,
         pinHash: verifyHash.toString('base64url'),
-        cipher: encryptWithKey(receiver, encKey),
+        cipher: encryptWithKey(assignment, encKey),
         expiresAt: record.expiresAt,
       };
 
@@ -230,10 +260,10 @@ export default async (request, context) => {
         );
       }
 
-      return json(request, { giver: record.giver, receiver, claimed: true });
+      return json(request, revealed);
     }
 
-    if (action === 'unlock' || action === 'delete') {
+    if (action === 'unlock' || action === 'saveSuggestions' || action === 'delete') {
       if (!record.claimed) {
         return json(request, { error: 'Primero debes crear un PIN para este sobre.' }, 400);
       }
@@ -249,8 +279,29 @@ export default async (request, context) => {
         return json(request, { deleted: true });
       }
 
-      const receiver = decryptWithKey(record.cipher, encKey);
-      return json(request, { giver: record.giver, receiver, claimed: true });
+      if (action === 'saveSuggestions') {
+        if (record.assignmentVersion !== 1) {
+          return json(request, { error: 'Las sugerencias están disponibles en los sorteos nuevos.' }, 409);
+        }
+        if (!Array.isArray(body.suggestions) || body.suggestions.length > MAX_GIFT_SUGGESTIONS ||
+            body.suggestions.some((item) => typeof item !== 'string' || !item.trim() ||
+              item.trim().length > MAX_GIFT_LENGTH || /[\x00-\x1f\x7f]/.test(item))) {
+          return json(request, { error: 'Escribe hasta 10 ideas de máximo 120 caracteres cada una.' }, 400);
+        }
+
+        const giftSuggestions = body.suggestions.map((item) => item.trim());
+        const write = await store.setJSON(id, { ...record, giftSuggestions }, {
+          onlyIfMatch: entry.etag,
+          metadata: { expiresAt: record.expiresAt },
+        });
+        if (write?.modified === false) {
+          return json(request, { error: 'El sobre cambió mientras guardabas. Vuelve a intentarlo.' }, 409);
+        }
+        return json(request, { ownSuggestions: giftSuggestions });
+      }
+
+      const assignment = decryptWithKey(record.cipher, encKey);
+      return json(request, await revealedEnvelope(store, record, assignment));
     }
 
     return json(request, { error: 'Acción no válida.' }, 400);
