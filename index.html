@@ -144,6 +144,18 @@
   }
   .secret-box .label { font-size: .9rem; color: #d5cef2; margin-bottom: .35rem; }
   .secret-box .recipient { font-size: clamp(1.8rem, 6vw, 2.6rem); font-weight: 800; letter-spacing: -.03em; color: var(--mint); margin: 0; }
+  #gift-suggestions { text-align: left; margin-top: 1.25rem; }
+  #gift-suggestions h3 { font-size: 1.1rem; margin: 0 0 .5rem; }
+  #recipient-suggestions { margin-bottom: 1.25rem; }
+  #recipient-suggestions li { display: list-item; overflow-wrap: anywhere; }
+  #suggestions-input {
+    width: 100%; min-height: 6rem; padding: .7rem .9rem; resize: vertical;
+    border: 1px solid #aeb3c8; border-radius: .75rem; background: #fafaff;
+    color: var(--ink); font: inherit;
+  }
+  #suggestions-help { margin: .35rem 0 .75rem; }
+  #suggestions-status { color: #205240; margin: .75rem 0 0; }
+  #suggestions-status:empty, #suggestions-error:empty { margin: 0; padding: 0; }
   @media (max-width: 680px) {
     .wrap { width: calc(100% - 1.5rem); }
     header { gap: .7rem; margin-top: .75rem; border-radius: 1.35rem; }
@@ -195,7 +207,7 @@
 
 <main class="wrap reveal-only" id="reveal-view" hidden>
   <section class="reveal-card" aria-labelledby="reveal-title">
-    <h2 id="reveal-title">Sobre secreto</h2>
+    <h2 id="reveal-title" tabindex="-1">Sobre secreto</h2>
     <p id="reveal-subtitle">Cargando tu sobre secreto…</p>
     <p id="reveal-warning" class="warn" hidden></p>
     <p id="reveal-error" class="error-box" role="alert" hidden></p>
@@ -212,6 +224,22 @@
       <p class="recipient" id="secret-name"></p>
     </div>
     <p class="hint" id="reveal-privacy" hidden>Guarda el secreto. Nadie puede abrir este sobre sin tu PIN de 4 dígitos.</p>
+    <p class="hint" id="suggestions-unavailable" hidden>Las sugerencias de regalos están disponibles en los sorteos nuevos.</p>
+
+    <div id="gift-suggestions" hidden>
+      <h3>Sugerencias para tu regalo</h3>
+      <p class="hint" id="recipient-suggestions-empty">Aún no hay sugerencias. Puedes volver a abrir el sobre más tarde.</p>
+      <ul id="recipient-suggestions" hidden></ul>
+
+      <form id="suggestions-form" autocomplete="off">
+        <label for="suggestions-input">Mis sugerencias de regalos</label>
+        <textarea id="suggestions-input" rows="4" aria-describedby="suggestions-help"></textarea>
+        <p class="hint" id="suggestions-help">Escribe una idea por línea, hasta 10 de 120 caracteres cada una. Solo quien te regala verá tu lista. Para retirarla, envía el campo vacío.</p>
+        <button type="submit" class="primary full" id="suggestions-submit">Enviar mi lista</button>
+        <p class="error-box" id="suggestions-error" role="alert"></p>
+        <p id="suggestions-status" role="status"></p>
+      </form>
+    </div>
 
     <div class="actions" style="justify-content:center; margin-top: 1rem;">
       <button type="button" class="secondary" id="hide-btn" hidden>Ocultar nombre</button>
@@ -263,6 +291,15 @@ const pinSubmit = document.querySelector('#pin-submit');
 const secretBox = document.querySelector('#secret-box');
 const secretName = document.querySelector('#secret-name');
 const revealPrivacy = document.querySelector('#reveal-privacy');
+const giftSuggestions = document.querySelector('#gift-suggestions');
+const suggestionsUnavailable = document.querySelector('#suggestions-unavailable');
+const recipientSuggestions = document.querySelector('#recipient-suggestions');
+const recipientSuggestionsEmpty = document.querySelector('#recipient-suggestions-empty');
+const suggestionsForm = document.querySelector('#suggestions-form');
+const suggestionsInput = document.querySelector('#suggestions-input');
+const suggestionsSubmit = document.querySelector('#suggestions-submit');
+const suggestionsError = document.querySelector('#suggestions-error');
+const suggestionsStatus = document.querySelector('#suggestions-status');
 const hideBtn = document.querySelector('#hide-btn');
 const deleteEnvelopeBtn = document.querySelector('#delete-envelope-btn');
 const newDrawBtn = document.querySelector('#new-draw-btn');
@@ -279,6 +316,7 @@ let deferredPrompt = null;
 let currentEnvelopeId = '';
 let currentEnvelopeClaimed = false;
 let currentUnlockedPin = '';
+let revealVersion = 0;
 
 function addParticipant(rawName, rawPhone) {
   const name = rawName.trim().slice(0, 80);
@@ -595,7 +633,36 @@ resetButton.addEventListener('click', () => {
   nameField.focus();
 });
 
-// Vista del participante cuando abre #e=<uuid>
+function clearGiftSuggestions() {
+  giftSuggestions.hidden = true;
+  suggestionsUnavailable.hidden = true;
+  recipientSuggestions.replaceChildren();
+  suggestionsInput.value = '';
+  suggestionsInput.readOnly = false;
+  suggestionsSubmit.disabled = false;
+  suggestionsError.textContent = '';
+  suggestionsStatus.textContent = '';
+}
+
+function showGiftSuggestions({ ownSuggestions, recipientSuggestions: ideas }) {
+  if (!Array.isArray(ownSuggestions)) {
+    suggestionsUnavailable.hidden = false;
+    return;
+  }
+
+  const items = ideas.map((idea) => {
+    const item = document.createElement('li');
+    item.textContent = idea;
+    return item;
+  });
+  recipientSuggestions.replaceChildren(...items);
+  recipientSuggestions.hidden = items.length === 0;
+  recipientSuggestionsEmpty.hidden = items.length > 0;
+  suggestionsInput.value = ownSuggestions.join('\n');
+  giftSuggestions.hidden = false;
+}
+
+// Vista del participante al abrir el enlace a su sobre.
 function showPinForm(claimed, giver) {
   currentEnvelopeClaimed = claimed;
   pinForm.hidden = false;
@@ -631,18 +698,22 @@ function showPinForm(claimed, giver) {
 }
 
 async function checkEnvelopeHash() {
+  const version = ++revealVersion;
+  currentUnlockedPin = '';
+  pinSubmit.disabled = false;
+  deleteEnvelopeBtn.disabled = false;
+  secretName.textContent = '';
+  clearGiftSuggestions();
   const rawHash = (location.hash || '').replace(/^#/, '').trim();
   const envelopeId = rawHash.startsWith('e=') ? rawHash.slice(2).trim() : rawHash;
   if (!envelopeId || !/^[0-9A-Za-z-]{8,40}$/.test(envelopeId)) {
     currentEnvelopeId = '';
-    currentUnlockedPin = '';
     organizerView.hidden = false;
     revealView.hidden = true;
     return;
   }
 
   currentEnvelopeId = envelopeId;
-  currentUnlockedPin = '';
   organizerView.hidden = true;
   revealView.hidden = false;
   pinForm.hidden = true;
@@ -657,8 +728,10 @@ async function checkEnvelopeHash() {
 
   try {
     const info = await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`);
+    if (version !== revealVersion) return;
     showPinForm(Boolean(info.claimed), info.giver);
   } catch (error) {
+    if (version !== revealVersion) return;
     revealTitle.textContent = 'Sobre no disponible';
     revealSubtitle.textContent = error.message || 'Este sobre no existe, expiró o ya fue eliminado.';
   }
@@ -670,6 +743,7 @@ pinInput.addEventListener('input', () => {
 
 pinForm.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (pinSubmit.disabled) return;
   const pin = pinInput.value.trim();
   if (!/^\d{4}$/.test(pin)) {
     revealError.textContent = 'Escribe exactamente 4 números.';
@@ -680,9 +754,11 @@ pinForm.addEventListener('submit', async (event) => {
 
   pinSubmit.disabled = true;
   revealError.hidden = true;
+  const version = revealVersion;
   try {
     const action = currentEnvelopeClaimed ? 'unlock' : 'claim';
     const res = await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`, { action, pin });
+    if (version !== revealVersion) return;
     currentEnvelopeClaimed = true;
     currentUnlockedPin = pin;
     pinInput.value = '';
@@ -695,19 +771,55 @@ pinForm.addEventListener('submit', async (event) => {
     revealPrivacy.hidden = false;
     hideBtn.hidden = false;
     deleteEnvelopeBtn.hidden = false;
+    showGiftSuggestions(res);
+    revealTitle.focus();
   } catch (error) {
+    if (version !== revealVersion) return;
     revealError.textContent = error.message || 'No se pudo abrir el sobre.';
     revealError.hidden = false;
     pinInput.value = '';
     pinInput.focus();
   } finally {
-    pinSubmit.disabled = false;
+    if (version === revealVersion) pinSubmit.disabled = false;
+  }
+});
+
+suggestionsForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  if (!currentUnlockedPin || suggestionsSubmit.disabled) return;
+  const version = revealVersion;
+  const suggestions = suggestionsInput.value.split('\n').map((idea) => idea.trim()).filter(Boolean);
+  suggestionsStatus.textContent = '';
+  suggestionsError.textContent = '';
+  if (suggestions.length > 10 || suggestions.some((idea) => idea.length > 120)) {
+    suggestionsError.textContent = 'Escribe hasta 10 ideas de máximo 120 caracteres cada una.';
+    suggestionsInput.focus();
+    return;
+  }
+
+  suggestionsSubmit.disabled = true;
+  suggestionsInput.readOnly = true;
+  try {
+    const result = await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`, {
+      action: 'saveSuggestions',
+      pin: currentUnlockedPin,
+      suggestions,
+    });
+    if (version !== revealVersion || !currentUnlockedPin) return;
+    suggestionsInput.value = result.ownSuggestions.join('\n');
+    suggestionsStatus.textContent = suggestions.length ? 'Lista enviada.' : 'Lista retirada.';
+  } catch (error) {
+    if (version !== revealVersion || !currentUnlockedPin) return;
+    suggestionsError.textContent = error.message || 'No pudimos enviar la lista. Inténtalo de nuevo.';
+  } finally {
+    if (version === revealVersion) {
+      suggestionsSubmit.disabled = false;
+      suggestionsInput.readOnly = false;
+    }
   }
 });
 
 hideBtn.addEventListener('click', () => {
-  secretName.textContent = '';
-  currentUnlockedPin = '';
   checkEnvelopeHash();
 });
 
@@ -717,13 +829,16 @@ deleteEnvelopeBtn.addEventListener('click', async () => {
     return;
   }
   deleteEnvelopeBtn.disabled = true;
+  const version = revealVersion;
   try {
     await envelopeApi(`/${encodeURIComponent(currentEnvelopeId)}`, {
       action: 'delete',
       pin: currentUnlockedPin,
     });
+    if (version !== revealVersion) return;
     currentUnlockedPin = '';
     secretName.textContent = '';
+    clearGiftSuggestions();
     secretBox.hidden = true;
     hideBtn.hidden = true;
     deleteEnvelopeBtn.hidden = true;
@@ -731,17 +846,15 @@ deleteEnvelopeBtn.addEventListener('click', async () => {
     revealTitle.textContent = 'Sobre eliminado';
     revealSubtitle.textContent = 'Tu sobre fue eliminado permanentemente. ¡Guarda el secreto!';
   } catch (error) {
+    if (version !== revealVersion) return;
     revealError.textContent = error.message || 'No se pudo eliminar el sobre.';
     revealError.hidden = false;
   } finally {
-    deleteEnvelopeBtn.disabled = false;
+    if (version === revealVersion) deleteEnvelopeBtn.disabled = false;
   }
 });
 
 newDrawBtn.addEventListener('click', () => {
-  currentEnvelopeId = '';
-  currentUnlockedPin = '';
-  secretName.textContent = '';
   history.replaceState(null, '', location.pathname);
   checkEnvelopeHash();
 });
