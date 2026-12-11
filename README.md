@@ -5,12 +5,12 @@ Aplicación web instalable en celular (**PWA**) para organizar sorteos de Amigo 
 ## Cómo funciona
 1. Agrega los participantes (nombre y número de WhatsApp) manualmente o desde tus contactos en Android.
 2. Presiona **Sortear y crear enlaces secretos**: la app sortea aleatoriamente sin auto-asignaciones y cifra el resultado de cada persona con **AES-GCM** dentro del fragmento `#s=...` del enlace.
-3. Toca **Enviar por WhatsApp** junto a cada participante: se abre WhatsApp con su mensaje y enlace secreto listo para enviar, **sin mostrarle al organizador quién le tocó a quién**.
+3. Toca **Abrir WhatsApp** junto a cada participante. Después de enviar el mensaje, vuelve a la app y pulsa **Marcar como enviado**.
 4. Cada participante abre su enlace en su celular, confirma su nombre y descubre su Amigo Secreto.
 
 ## Privacidad y anonimato
 - **Cero servidor y cero base de datos**: el fragmento `#s=...` nunca se envía a ningún servidor ni queda en logs.
-- **Cero historial en el celular**: no utiliza `localStorage`, `sessionStorage`, `IndexedDB` ni cookies. Al cerrar o iniciar otro sorteo se borra todo de memoria.
+- **Recuperación al recargar**. La app guarda el borrador y los sobres pendientes en el almacenamiento de sesión de la pestaña. Borra esa copia al marcar todos los sobres como enviados o al iniciar otro sorteo.
 - **Sin límites de Meta**: no requiere tokens, plantillas ni ventana de 24 horas; funciona con cualquier contacto de WhatsApp y también sin conexión para crear el sorteo.
 
 ## Despliegue en Netlify

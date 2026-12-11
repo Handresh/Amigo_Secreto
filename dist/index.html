@@ -197,6 +197,7 @@
   <section aria-labelledby="list-title">
     <h2 id="list-title">Participantes <span id="count">(0)</span></h2>
     <p id="delivery-status" class="status" role="status" hidden></p>
+    <p id="storage-warning" class="warn" role="status" hidden>Este navegador no pudo guardar la lista. Si recargas la pestaña, podrías perder los sobres pendientes.</p>
     <p id="draw-error" class="error-box" role="alert" hidden></p>
     <p id="empty" class="hint">Agrega al menos dos personas para realizar el sorteo.</p>
     <ul id="participants"></ul>
@@ -253,8 +254,8 @@
 'use strict';
 
 const API_BASE = 'https://amigo-secreto-handresh.netlify.app/api/envelopes';
+const ORGANIZER_STORAGE_KEY = `amigo-secreto:organizer:${location.pathname}`;
 
-// Sin localStorage, sessionStorage, IndexedDB ni cookies: los teléfonos y listas viven solo en RAM.
 function normalizePhone(raw) {
   let value = raw.trim().replace(/[\s().-]/g, '').replace(/^00/, '+');
   if (/^9\d{8}$/.test(value)) value = '+56' + value;
@@ -275,6 +276,7 @@ const notice = document.querySelector('#notice');
 const drawButton = document.querySelector('#draw');
 const resetButton = document.querySelector('#reset');
 const deliveryStatus = document.querySelector('#delivery-status');
+const storageWarning = document.querySelector('#storage-warning');
 const drawError = document.querySelector('#draw-error');
 const installButton = document.querySelector('#install-app');
 const iosInstallTip = document.querySelector('#ios-install-tip');
@@ -318,6 +320,48 @@ let currentEnvelopeClaimed = false;
 let currentUnlockedPin = '';
 let revealVersion = 0;
 
+function makeShareItem({ name, phone, id, sent = false }) {
+  const shareUrl = `${location.origin}${location.pathname}#${id}`;
+  const message = `¡Hola, ${name}! 🎁 Te invito a saber quién es tu amigo secreto:\n${shareUrl}`;
+  const waUrl = `https://wa.me/${phone.slice(1)}?text=${encodeURIComponent(message)}`;
+  return { name, phone, id, sent, shareUrl, waUrl };
+}
+
+function saveOrganizerState() {
+  try {
+    if (shareItems.some((item) => !item.sent)) {
+      const envelopes = shareItems.map(({ name, phone, id, sent }) => ({ name, phone, id, sent }));
+      sessionStorage.setItem(ORGANIZER_STORAGE_KEY, JSON.stringify({ envelopes }));
+    } else if (participants.size) {
+      sessionStorage.setItem(ORGANIZER_STORAGE_KEY, JSON.stringify({ draft: [...participants.values()] }));
+    } else {
+      sessionStorage.removeItem(ORGANIZER_STORAGE_KEY);
+    }
+    storageWarning.hidden = true;
+  } catch {
+    storageWarning.hidden = false;
+  }
+}
+
+function restoreOrganizerState() {
+  try {
+    const state = JSON.parse(sessionStorage.getItem(ORGANIZER_STORAGE_KEY));
+    const validPerson = (person) => typeof person?.name === 'string' &&
+      typeof person.phone === 'string' && normalizePhone(person.phone) === person.phone;
+
+    if (Array.isArray(state?.envelopes) && state.envelopes.every((item) =>
+      validPerson(item) && typeof item.id === 'string' && /^[0-9A-Za-z-]{8,40}$/.test(item.id) &&
+      typeof item.sent === 'boolean') && state.envelopes.some((item) => !item.sent)) {
+      shareItems = state.envelopes.map(makeShareItem);
+      drawn = true;
+    } else if (Array.isArray(state?.draft) && state.draft.every(validPerson)) {
+      for (const { name, phone } of state.draft) addParticipant(name, phone);
+    }
+  } catch {
+    // La app sigue disponible cuando no puede recuperar la sesión anterior.
+  }
+}
+
 function addParticipant(rawName, rawPhone) {
   const name = rawName.trim().slice(0, 80);
   const phone = normalizePhone(rawPhone);
@@ -337,8 +381,10 @@ function updateSentSummary() {
   }
   const sentCount = shareItems.filter((item) => item.sent).length;
   deliveryStatus.hidden = false;
-  deliveryStatus.textContent =
-    `Sobres listos (${sentCount} de ${shareItems.length} enviados por WhatsApp). Cada persona creará su propio PIN de 4 dígitos al abrir su enlace.`;
+  deliveryStatus.textContent = `Sobres marcados como enviados: ${sentCount} de ${shareItems.length}. ` +
+    (sentCount === shareItems.length
+      ? 'Ya marcaste todos los sobres.'
+      : 'Marca cada sobre después de enviarlo. La lista se guarda al recargar esta pestaña mientras queden envíos pendientes.');
 }
 
 function render() {
@@ -366,21 +412,32 @@ function render() {
       const stateEl = document.createElement('span');
       nameEl.textContent = itemData.name;
       stateEl.className = 'hint';
-      stateEl.textContent = itemData.sent ? 'Enviado por WhatsApp ✓' : 'Pendiente de enviar';
       info.append(nameEl, stateEl);
 
       const actions = document.createElement('div');
       actions.className = 'row-actions';
 
       const waLink = document.createElement('a');
-      waLink.className = itemData.sent ? 'btn wa sent' : 'btn wa';
       waLink.href = itemData.waUrl;
       waLink.target = '_blank';
       waLink.rel = 'noopener noreferrer';
-      waLink.textContent = itemData.sent ? 'Reenviar WhatsApp' : 'Enviar por WhatsApp';
-      waLink.addEventListener('click', () => {
-        itemData.sent = true;
-        render();
+
+      const markBtn = document.createElement('button');
+      markBtn.type = 'button';
+      markBtn.className = 'secondary';
+      const updateDelivery = () => {
+        stateEl.textContent = itemData.sent ? 'Marcado como enviado ✓' : 'Pendiente de enviar';
+        waLink.className = itemData.sent ? 'btn wa sent' : 'btn wa';
+        waLink.textContent = itemData.sent ? 'Reenviar por WhatsApp' : 'Abrir WhatsApp';
+        markBtn.textContent = itemData.sent ? 'Marcar pendiente' : 'Marcar como enviado';
+        markBtn.setAttribute('aria-label', `${markBtn.textContent} el sobre de ${itemData.name}`);
+      };
+      updateDelivery();
+      markBtn.addEventListener('click', () => {
+        itemData.sent = !itemData.sent;
+        saveOrganizerState();
+        updateDelivery();
+        updateSentSummary();
       });
 
       const copyBtn = document.createElement('button');
@@ -398,7 +455,7 @@ function render() {
         }
       });
 
-      actions.append(waLink, copyBtn);
+      actions.append(waLink, copyBtn, markBtn);
       li.append(info, actions);
       list.append(li);
     }
@@ -447,6 +504,7 @@ function render() {
           return;
         }
         person.name = updated;
+        saveOrganizerState();
         editingPhone = null;
         notice.textContent = `Nombre actualizado a ${updated}.`;
         render();
@@ -504,6 +562,7 @@ function render() {
       remove.setAttribute('aria-label', `Quitar a ${person.name}`);
       remove.addEventListener('click', () => {
         participants.delete(person.phone);
+        saveOrganizerState();
         if (editingPhone === person.phone) editingPhone = null;
         notice.textContent = `${person.name} salió de la lista.`;
         render();
@@ -540,6 +599,7 @@ form.addEventListener('submit', (event) => {
   const issue = addParticipant(nameField.value, phoneField.value);
   notice.textContent = issue || 'Participante agregado.';
   if (issue) return;
+  saveOrganizerState();
   form.reset();
   render();
   nameField.focus();
@@ -562,6 +622,7 @@ contactsButton.addEventListener('click', async () => {
         added++;
       }
     }
+    if (added) saveOrganizerState();
     notice.textContent =
       `${added} contactos agregados. ` +
       (added < selected.length
@@ -591,24 +652,12 @@ drawButton.addEventListener('click', async () => {
     const people = [...participants.values()];
     // Solo enviamos los nombres al servidor; los teléfonos jamás salen de tu celular.
     const data = await envelopeApi('', { names: people.map((p) => p.name) });
-    const baseUrl = `${location.origin}${location.pathname}`;
-    const generated = data.envelopes.map((env) => {
-      const person = people[env.index];
-      const shareUrl = `${baseUrl}#${env.id}`;
-      const text =
-        `¡Hola, ${person.name}! 🎁 Te invito a saber quién es tu amigo secreto:\n${shareUrl}`;
-      const digits = person.phone.replace(/^\+/, '');
-      return {
-        name: person.name,
-        shareUrl,
-        waUrl: `https://wa.me/${digits}?text=${encodeURIComponent(text)}`,
-        sent: false,
-      };
-    });
+    const generated = data.envelopes.map(({ index, id }) => makeShareItem({ ...people[index], id }));
 
     participants.clear();
     shareItems = generated;
     drawn = true;
+    saveOrganizerState();
   } catch (error) {
     drawError.textContent = error.message || 'No se pudieron crear los sobres. Revisa tu conexión a internet.';
     drawError.hidden = false;
@@ -625,6 +674,7 @@ resetButton.addEventListener('click', () => {
   shareItems = [];
   editingPhone = null;
   drawn = false;
+  saveOrganizerState();
   notice.textContent = '';
   drawError.hidden = true;
   drawError.textContent = '';
@@ -895,6 +945,7 @@ if ('serviceWorker' in navigator && window.isSecureContext) {
   });
 }
 
+restoreOrganizerState();
 render();
 checkEnvelopeHash();
 </script>
